@@ -189,13 +189,17 @@ router.post(
         // Authoritative package pricing
         const preMadePackages = await PostgresDB.getPackages();
         const matchedPkg = preMadePackages.find(
-          (p: any) => p.id === (parsedPackageDetails?.id || req.body.packageId) ||
+          (p: any) => p.id === (parsedPackageDetails?.preMadeId || parsedPackageDetails?.id || req.body.packageId) ||
                       p.name.toLowerCase() === (packageName || '').toLowerCase().trim() ||
                       p.name.toLowerCase() === (parsedPackageDetails?.name || '').toLowerCase().trim()
         );
 
         if (matchedPkg) {
-          baseTotal = matchedPkg.packagePrice;
+          const selectedKey = parsedPackageDetails?.selectedLivestock;
+          const matchedOption = selectedKey && Array.isArray(matchedPkg.livestockOptions)
+            ? matchedPkg.livestockOptions.find((opt: any) => opt.key === selectedKey)
+            : null;
+          baseTotal = matchedOption ? Number(matchedOption.packagePrice) : matchedPkg.packagePrice;
         } else if (parsedPackageDetails && Array.isArray(parsedPackageDetails.items) && parsedPackageDetails.items.length > 0) {
           // Mandatory rule: custom package must include either Cow/Ox or Sheep/Goat
           const livestockValidation = validatePackageLivestock(parsedPackageDetails.items);
@@ -264,11 +268,12 @@ router.post(
         )
       );
 
-      // Free delivery check for celebration packages fulfilling the >= 3 categories requirement
+      // Free delivery check for celebration packages fulfilling the >= 3 categories requirement or pre-made bundles
       const isFreeDelivery = Boolean(
         req.body.isFreeDelivery === true ||
         req.body.isFreeDelivery === 'true' ||
         (isPkg && (
+          Boolean(parsedPackageDetails?.preMadeId) ||
           (parsedPackageDetails?.categoriesCount && Number(parsedPackageDetails.categoriesCount) >= 3) ||
           (parsedPackageDetails?.categoryCount && Number(parsedPackageDetails.categoryCount) >= 3) ||
           (parsedPackageDetails?.items && new Set(parsedPackageDetails.items.map((i: any) => i.category)).size >= 3) ||

@@ -11,7 +11,14 @@ import {
   getPackageTitle,
   getPackageDescription
 } from '../utils/formatters';
+import {
+  arePackagesEqual,
+  getResolvedPackageItems,
+  getResolvedPackagePricing,
+  SelectedLivestockKey
+} from '../utils/packageHelpers';
 import { validatePackageLivestock } from '../utils/packageValidators';
+import { SnowfallOverlay } from '../components/common/SnowfallOverlay';
 import {
   Gift,
   Sparkles,
@@ -134,6 +141,8 @@ export const PackageBuilder: React.FC = () => {
   // Order Modal State
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
   const [selectedPreMade, setSelectedPreMade] = useState<PreMadePackage | null>(null);
+  const [selectedOrderLivestock, setSelectedOrderLivestock] = useState<SelectedLivestockKey>('sheep');
+  const [livestockByPkg, setLivestockByPkg] = useState<Record<string, SelectedLivestockKey>>({});
 
   useEffect(() => {
     let isMounted = true;
@@ -146,33 +155,16 @@ export const PackageBuilder: React.FC = () => {
         .then(data => {
           if (!isMounted) return;
           if (data?.catalog && data.catalog.length > 0) {
-            // Only update if content actually changed (avoids unnecessary re-renders)
             setCatalog(prev => {
               if (prev.length === data.catalog.length) {
-                const identical = prev.every((c, i) => data.catalog[i] && c.id === data.catalog[i].id);
+                const identical = prev.every((c, i) => data.catalog[i] && c.id === data.catalog[i].id && c.price === data.catalog[i].price);
                 if (identical) return prev;
               }
               return data.catalog;
             });
           }
           if (data?.preMadePackages && data.preMadePackages.length > 0) {
-            setPreMadePackages(prev => {
-              // Deep equality check: avoid triggering re-render if canonical packages are already rendered
-              if (prev.length === data.preMadePackages.length) {
-                const identical = prev.every((p, i) => {
-                  const incoming = data.preMadePackages[i];
-                  return (
-                    incoming &&
-                    p.id === incoming.id &&
-                    p.packagePrice === incoming.packagePrice &&
-                    p.availableSlots === incoming.availableSlots &&
-                    p.isOutOfStock === incoming.isOutOfStock
-                  );
-                });
-                if (identical) return prev;
-              }
-              return data.preMadePackages;
-            });
+            setPreMadePackages(prev => (arePackagesEqual(prev, data.preMadePackages) ? prev : data.preMadePackages));
           }
         })
         .catch(() => {
@@ -267,8 +259,9 @@ export const PackageBuilder: React.FC = () => {
     }
   };
 
-  const handleOrderPreMade = (pkg: PreMadePackage) => {
+  const handleOrderPreMade = (pkg: PreMadePackage, livestock: SelectedLivestockKey = 'sheep') => {
     setSelectedPreMade(pkg);
+    setSelectedOrderLivestock(livestock);
     setIsOrderModalOpen(true);
   };
 
@@ -287,17 +280,32 @@ export const PackageBuilder: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen pb-24">
+    <div className={`min-h-screen pb-24 relative overflow-hidden ${
+      activeTab === 'premade'
+        ? isDark
+          ? 'bg-gradient-to-b from-[#0A2218] via-[#103324] to-[#091F16] text-white'
+          : 'bg-gradient-to-b from-[#113827] via-[#174A34] to-[#0F3122] text-white'
+        : ''
+    }`}>
+      {activeTab === 'premade' && <SnowfallOverlay />}
+
       {/* Hero Banner */}
-      <section className="relative overflow-hidden pt-8 pb-10 sm:pt-12 sm:pb-12 border-b border-black/10 dark:border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section className={`relative overflow-hidden pt-8 pb-10 sm:pt-12 sm:pb-12 border-b z-10 ${
+        activeTab === 'premade'
+          ? 'border-emerald-400/25'
+          : isDark
+            ? 'bg-gradient-to-b from-[#0A2218] via-[#103324] to-[#091F16] border-emerald-500/25 text-white'
+            : 'bg-gradient-to-b from-[#113827] via-[#174A34] to-[#0F3122] border-emerald-700/40 text-white'
+      }`}>
+        {activeTab !== 'premade' && <SnowfallOverlay />}
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto space-y-3">
-            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-500">
-              <Sparkles size={14} className="w-3.5 h-3.5 text-amber-500" />
+            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-300">
+              <Sparkles size={14} className="w-3.5 h-3.5 text-emerald-300" />
               <span>{isAmharic ? 'የበዓልና የደስታ ልዩ ጥቅሎች' : 'Holiday Hampers & Custom Packages'}</span>
             </div>
 
-            <h1 className="font-serif font-bold text-3xl sm:text-5xl tracking-tight leading-tight">
+            <h1 className="font-serif font-bold text-3xl sm:text-5xl tracking-tight leading-tight text-white">
               {isAmharic ? (
                 <>
                   <span className="block">የበዓል ድግስና የስጦታ</span>
@@ -311,7 +319,7 @@ export const PackageBuilder: React.FC = () => {
               )}
             </h1>
 
-            <p className="text-sm sm:text-base text-stone-600 dark:text-[#D8C5A8] leading-relaxed max-w-2xl mx-auto">
+            <p className="text-sm sm:text-base text-emerald-100/85 leading-relaxed max-w-2xl mx-auto">
               {isAmharic ? (
                 <span>የስጋና የቀንድ ከብት፣ የተመረጡ ወይኖች፣ ጆኒ ዎከር ዊስኪዎችና ማር ጠጅ፣ የጓሮ እንቁላል እንዲሁም የበዓል አበቦችን በአንድ ላይ አቀናጅተው ያዙ።</span>
               ) : (
@@ -320,23 +328,21 @@ export const PackageBuilder: React.FC = () => {
             </p>
 
             {/* Benefit Highlights */}
-            <div className={`grid grid-cols-3 py-3 border-y max-w-2xl mx-auto ${
-              isDark ? 'border-[#4A2C16] divide-[#4A2C16]' : 'border-[#E4D4BC] divide-[#E4D4BC]'
-            } divide-x`}>
+            <div className="grid grid-cols-3 py-3 border-y max-w-2xl mx-auto border-emerald-400/25 divide-emerald-400/25 divide-x text-white">
               <div className="px-2 flex items-center justify-center gap-1.5 text-center">
-                <Truck size={14} className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <Truck size={14} className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
                 <span className="text-[11px] sm:text-xs font-semibold">
                   {isAmharic ? '100% ነፃ ማድረሻ' : 'Free Delivery'}
                 </span>
               </div>
               <div className="px-2 flex items-center justify-center gap-1.5 text-center">
-                <ShieldCheck size={14} className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <ShieldCheck size={14} className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
                 <span className="text-[11px] sm:text-xs font-semibold">
                   {isAmharic ? '50% ቅድመ-ክፍያ' : '50% Deposit'}
                 </span>
               </div>
               <div className="px-2 flex items-center justify-center gap-1.5 text-center">
-                <Gift size={14} className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <Gift size={14} className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
                 <span className="text-[11px] sm:text-xs font-semibold">
                   {isAmharic ? 'ቢያንስ 3 ምድቦች' : 'Min. 3 Categories'}
                 </span>
@@ -346,17 +352,15 @@ export const PackageBuilder: React.FC = () => {
             {/* View Switcher Tabs */}
             <div className="pt-3 flex justify-center">
               <div
-                className={`p-1 rounded-2xl border flex items-center gap-1 ${
-                  isDark ? 'bg-[#2A1A0D] border-[#4A2C16]' : 'bg-[#FAF7F0] border-[#E4D4BC]'
-                }`}
+                className="p-1 rounded-2xl border border-emerald-400/30 bg-[#0A2419]/80 flex items-center gap-1"
               >
                 <button
                   type="button"
                   onClick={() => setActiveTab('premade')}
                   className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                     activeTab === 'premade'
-                      ? 'bg-amber-500 text-black shadow-sm'
-                      : 'text-stone-700 dark:text-[#F4E8D0] bg-transparent hover:bg-black/5 dark:hover:bg-[rgba(244,234,217,0.08)]'
+                      ? 'bg-emerald-500 text-[#052014] shadow-sm'
+                      : 'text-emerald-100 bg-transparent hover:bg-white/10'
                   }`}
                 >
                   <Gift size={16} className="w-4 h-4" />
@@ -367,8 +371,8 @@ export const PackageBuilder: React.FC = () => {
                   onClick={() => setActiveTab('builder')}
                   className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                     activeTab === 'builder'
-                      ? 'bg-amber-500 text-black shadow-sm'
-                      : 'text-stone-700 dark:text-[#F4E8D0] bg-transparent hover:bg-black/5 dark:hover:bg-[rgba(244,234,217,0.08)]'
+                      ? 'bg-emerald-500 text-[#052014] shadow-sm'
+                      : 'text-emerald-100 bg-transparent hover:bg-white/10'
                   }`}
                 >
                   <Sparkles size={16} className="w-4 h-4" />
@@ -381,11 +385,11 @@ export const PackageBuilder: React.FC = () => {
       </section>
 
       {/* Main Content Area */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
         {showLoading ? (
           <div className="text-center py-20 opacity-80 animate-in fade-in duration-200">
-            <div className="w-8 h-8 rounded-full border-2 border-amber-500 border-t-transparent animate-spin mx-auto mb-3" />
-            <p className="text-xs font-semibold text-amber-500">
+            <div className="w-8 h-8 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin mx-auto mb-3" />
+            <p className="text-xs font-semibold text-emerald-300">
               {isAmharic ? 'በመጫን ላይ...' : 'Loading...'}
             </p>
           </div>
@@ -394,26 +398,30 @@ export const PackageBuilder: React.FC = () => {
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
               <div>
-                <h2 className="font-serif font-bold text-xl sm:text-2xl">
+                <h2 className="font-serif font-bold text-xl sm:text-2xl text-white">
                   {isAmharic ? 'በልዩ ባለሙያና ለበዓል የተዘጋጁ ሙሉ ጥቅሎች' : 'Chef & Holiday Curated Bundles'}
                 </h2>
-                <p className="text-xs opacity-75 mt-0.5">
+                <p className="text-xs text-emerald-100/80 mt-0.5">
                   {isAmharic ? 'ለማዘዝ የተዘጋጁ ሙሉ የበዓል ስብስቦች ከነፃ ማድረሻ ጋር' : 'Ready-to-order complete celebration sets with complimentary delivery'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveTab('builder')}
-                className="flex items-center gap-1.5 text-xs font-bold text-amber-500 hover:underline cursor-pointer"
+                className="flex items-center gap-1.5 text-xs font-bold text-emerald-300 hover:text-white hover:underline cursor-pointer"
               >
                 <span>{isAmharic ? 'ልዩ ጥቅል ማዘጋጃን ይክፈቱ' : 'Open Custom Builder'}</span>
                 <ArrowRight size={14} className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 items-start">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-start">
               {preMadePackages.map((pkg, idx) => {
                 const isExpanded = expandedPreMadeId === pkg.id;
+                const activeLivestock = livestockByPkg[pkg.id] || 'sheep';
+                const pricing = getResolvedPackagePricing(pkg, activeLivestock);
+                const resolvedItems = getResolvedPackageItems(pkg, activeLivestock);
+                const isRoyal = pkg.id === 'pkg-royal-premium' || (pkg.badge || '').toLowerCase().includes('royal');
                 // Dynamic LCP optimization: First visible package card gets eager & high priority
                 const isFirstVisible = idx === 0;
 
@@ -422,8 +430,12 @@ export const PackageBuilder: React.FC = () => {
                     key={pkg.id}
                     onTouchStart={() => handleTouchCard(pkg.id)}
                     onTouchEnd={() => handleTouchCard(pkg.id)}
-                    className={`self-start h-fit w-full group rounded-2xl border overflow-hidden transition-shadow duration-300 hover:shadow-lg flex flex-col justify-between select-none ${
-                      isDark ? 'bg-[#24170D] border-[#4A2C16]' : 'bg-white border-[#E4D4BC]'
+                    className={`self-start h-fit w-full group rounded-2xl border overflow-hidden transition-shadow duration-300 hover:shadow-2xl flex flex-col justify-between select-none ${
+                      isDark ? 'bg-[#0C261B]/95 text-[#ECFDF5]' : 'bg-white text-[#102A1E]'
+                    } ${
+                      isRoyal
+                        ? 'border-amber-400 ring-2 ring-amber-400/40'
+                        : isDark ? 'border-emerald-500/30' : 'border-emerald-200'
                     }`}
                   >
                     <div>
@@ -432,7 +444,7 @@ export const PackageBuilder: React.FC = () => {
                         <img
                           src={getOptimizedUnsplashUrl(pkg.image, 360, 156, 50)}
                           srcSet={buildPackageBannerSrcSet(pkg.image)}
-                          sizes="(max-width: 640px) calc(100vw - 32px), (max-width: 1024px) 50vw, 300px"
+                          sizes="(max-width: 640px) calc(100vw - 32px), (max-width: 1024px) 50vw, 260px"
                           alt={pkg.name}
                           width={480}
                           height={208}
@@ -443,12 +455,20 @@ export const PackageBuilder: React.FC = () => {
                             touchedCardId === pkg.id ? 'scale-100' : 'scale-105'
                           } group-hover:scale-100 group-active:scale-100 active:scale-100`}
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent pointer-events-none" />
 
                         <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1 z-10">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white flex items-center gap-1 shadow-xs">
-                            <Truck size={10} className="w-2.5 h-2.5" /> {isAmharic ? 'ነፃ ማድረሻ' : 'Free Delivery'}
-                          </span>
+                          {pkg.badge ? (
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shadow-xs ${
+                              isRoyal ? 'bg-amber-500 text-black' : 'bg-black/75 text-amber-300 border border-amber-500/30'
+                            }`}>
+                              {pkg.badge}
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white flex items-center gap-1 shadow-xs">
+                              <Truck size={10} className="w-2.5 h-2.5" /> {isAmharic ? 'ነፃ ማድረሻ' : 'Free Delivery'}
+                            </span>
+                          )}
                         </div>
 
                         {/* Out of Stock Notice */}
@@ -483,11 +503,47 @@ export const PackageBuilder: React.FC = () => {
                           {getPackageDescription(pkg, isAmharic)}
                         </p>
 
+                        {/* Sheep / Goat Variant Switcher */}
+                        {pricing.hasLivestockChoice && pkg.livestockOptions && (
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {pkg.livestockOptions.map((opt) => {
+                              const isOptActive = pricing.selectedKey === opt.key;
+                              return (
+                                <button
+                                  key={opt.key}
+                                  type="button"
+                                  onClick={() => setLivestockByPkg(prev => ({ ...prev, [pkg.id]: opt.key }))}
+                                  className={`px-2 py-1.5 rounded-xl border text-left transition-all cursor-pointer ${
+                                    isOptActive
+                                      ? isDark
+                                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-xs'
+                                        : 'bg-emerald-50 border-emerald-600 text-emerald-800 shadow-xs'
+                                      : isDark
+                                        ? 'bg-white/5 border-white/10 opacity-75 hover:opacity-100'
+                                        : 'bg-emerald-50/40 border-emerald-200/70 opacity-80 hover:opacity-100'
+                                  }`}
+                                >
+                                  <div className="text-[10px] font-bold truncate">
+                                    {opt.key === 'sheep'
+                                      ? (isAmharic ? 'በግ' : 'Sheep')
+                                      : (isAmharic ? 'ፍየል' : 'Goat')}
+                                  </div>
+                                  <div className="text-[11px] font-mono font-extrabold truncate">
+                                    {formatPrice(opt.packagePrice)}
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
                         {/* Interactive "Show details" Toggle */}
                         <button
                           type="button"
                           onClick={() => setExpandedPreMadeId(isExpanded ? null : pkg.id)}
-                          className="w-full text-xs font-semibold flex items-center justify-between py-1 text-amber-500 hover:text-amber-400 opacity-90 hover:opacity-100 transition-colors cursor-pointer"
+                          className={`w-full text-xs font-semibold flex items-center justify-between py-1 opacity-90 hover:opacity-100 transition-colors cursor-pointer ${
+                            isDark ? 'text-emerald-300 hover:text-emerald-200' : 'text-emerald-700 hover:text-emerald-900'
+                          }`}
                         >
                           <span>{isExpanded ? (isAmharic ? 'ዝርዝር አሳንስ' : 'Hide details') : (isAmharic ? 'የጥቅሉ ዝርዝር' : 'Show details')}</span>
                           <ChevronDown size={14} className={`w-3.5 h-3.5 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
@@ -497,12 +553,12 @@ export const PackageBuilder: React.FC = () => {
                         {isExpanded && (
                           <div className="pt-1.5 space-y-1.5 animate-in fade-in duration-150">
                             <div className="text-[10px] font-bold uppercase tracking-wider opacity-60">
-                              {isAmharic ? `የተካተቱ ምድቦች (${pkg.categoryCount}):` : `Included Items (${pkg.categoryCount} Categories):`}
+                              {isAmharic ? `የተካተቱ ዕቃዎች (${resolvedItems.length}):` : `Included Elements (${resolvedItems.length}):`}
                             </div>
                             <div className={`divide-y text-xs ${
-                              isDark ? 'divide-[#4A2C16]/50' : 'divide-[#E4D4BC]/60'
+                              isDark ? 'divide-emerald-500/20' : 'divide-emerald-100'
                             }`}>
-                              {pkg.items.map((item, itemIdx) => (
+                              {resolvedItems.map((item, itemIdx) => (
                                 <div
                                   key={itemIdx}
                                   className="py-1.5 flex items-center justify-between gap-2"
@@ -522,20 +578,22 @@ export const PackageBuilder: React.FC = () => {
 
                     {/* Pricing & Order Action */}
                     <div className={`p-3.5 border-t space-y-2.5 ${
-                      isDark ? 'border-[#4A2C16]' : 'border-[#E4D4BC]'
+                      isDark ? 'bg-[#091E15] border-emerald-500/25' : 'bg-[#F2FBF6] border-emerald-200/80'
                     }`}>
                       <div className="flex items-end justify-between gap-2">
                         <div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[10px] line-through opacity-50 font-mono">
-                              {formatPrice(pkg.originalPrice)}
-                            </span>
-                            <span className="text-[10px] font-bold text-emerald-500">
-                              {isAmharic ? 'ቁጠባ ' : 'Save '}{formatPrice(pkg.savings)}
-                            </span>
-                          </div>
-                          <div className="font-serif font-bold text-base text-amber-500">
-                            {formatPrice(pkg.packagePrice)}
+                          {pricing.savings > 0 && (
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[10px] line-through opacity-50 font-mono">
+                                {formatPrice(pricing.originalPrice)}
+                              </span>
+                              <span className="text-[10px] font-bold text-emerald-500">
+                                {isAmharic ? 'ቁጠባ ' : 'Save '}{formatPrice(pricing.savings)}
+                              </span>
+                            </div>
+                          )}
+                          <div className={`font-serif font-bold text-base ${isDark ? 'text-emerald-300' : 'text-emerald-800'}`}>
+                            {formatPrice(pricing.packagePrice)}
                           </div>
                         </div>
 
@@ -544,7 +602,7 @@ export const PackageBuilder: React.FC = () => {
                             {isAmharic ? '50% ቅድመ-ክፍያ' : '50% deposit'}
                           </div>
                           <div className="text-[11px] font-mono font-bold text-emerald-500">
-                            {formatPrice(pkg.packagePrice * 0.5)}
+                            {formatPrice(pricing.depositAmount)}
                           </div>
                         </div>
                       </div>
@@ -568,8 +626,8 @@ export const PackageBuilder: React.FC = () => {
                           return (
                             <button
                               type="button"
-                              onClick={() => handleOrderPreMade(pkg)}
-                              className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-black font-bold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.99]"
+                              onClick={() => handleOrderPreMade(pkg, pricing.selectedKey)}
+                              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.99]"
                             >
                               <Gift size={14} className="w-3.5 h-3.5 shrink-0" />
                               <span>{isAmharic ? 'ይዘዙ / በ50% ይያዙ' : 'Order / 50% Reserve'}</span>
@@ -621,6 +679,7 @@ export const PackageBuilder: React.FC = () => {
             isOpen={isOrderModalOpen}
             onClose={() => setIsOrderModalOpen(false)}
             packageItem={selectedPreMade}
+            initialLivestock={selectedOrderLivestock}
             customPackage={
               selectedPreMade
                 ? null

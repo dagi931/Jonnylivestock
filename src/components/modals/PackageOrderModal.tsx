@@ -5,6 +5,11 @@ import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { api, BankAccount } from '../../services/api';
 import { formatPrice, getPackageTitle, cleanEnglishText } from '../../utils/formatters';
+import {
+  getResolvedPackageItems,
+  getResolvedPackagePricing,
+  SelectedLivestockKey
+} from '../../utils/packageHelpers';
 import { sanitizeClientError } from '../../utils/errorSanitizer';
 import { validatePackageLivestock } from '../../utils/packageValidators';
 import {
@@ -39,6 +44,7 @@ interface PackageOrderModalProps {
   isOpen: boolean;
   onClose: () => void;
   packageItem?: PreMadePackage | null;
+  initialLivestock?: SelectedLivestockKey;
   customPackage?: {
     name: string;
     items: PackageCatalogItem[];
@@ -52,6 +58,7 @@ export const PackageOrderModal: React.FC<PackageOrderModalProps> = ({
   isOpen,
   onClose,
   packageItem,
+  initialLivestock = 'sheep',
   customPackage,
   onSuccess
 }) => {
@@ -62,6 +69,7 @@ export const PackageOrderModal: React.FC<PackageOrderModalProps> = ({
 
   // Payment Mode: 'deposit' (50%) or 'full' (100%)
   const [paymentMode, setPaymentMode] = useState<'deposit' | 'full'>('deposit');
+  const [selectedLivestock, setSelectedLivestock] = useState<SelectedLivestockKey>(initialLivestock);
 
   // Bank accounts from backend
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
@@ -109,13 +117,14 @@ export const PackageOrderModal: React.FC<PackageOrderModalProps> = ({
       setSubmitError(null);
       setSlipFile(null);
       setSlipPreviewUrl(null);
+      setSelectedLivestock(initialLivestock || 'sheep');
       if (user) {
         setCustomerName(user.name);
         setCustomerPhone(user.phone || '');
         setCustomerEmail(user.email || '');
       }
     }
-  }, [isOpen, user]);
+  }, [isOpen, user, initialLivestock, packageItem?.id]);
 
   // Lock body scroll when full-screen ordering modal is open
   useEffect(() => {
@@ -140,12 +149,26 @@ export const PackageOrderModal: React.FC<PackageOrderModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isLocationModalOpen, onClose]);
 
+  const resolvedPricing = useMemo(
+    () => (packageItem ? getResolvedPackagePricing(packageItem, selectedLivestock) : null),
+    [packageItem, selectedLivestock]
+  );
+
   // Derive package name & total price
-  const packageName = packageItem
+  const baseTitle = packageItem
     ? getPackageTitle(packageItem, isAmharic)
     : customPackage
       ? (isAmharic ? customPackage.name : cleanEnglishText(customPackage.name))
       : (isAmharic ? 'የበዓል ጥቅል' : 'Celebration Package');
+
+  const packageName =
+    packageItem && resolvedPricing?.hasLivestockChoice && resolvedPricing.selectedOption
+      ? `${baseTitle} (${
+          isAmharic
+            ? resolvedPricing.selectedOption.amharicLabel || (resolvedPricing.selectedKey === 'goat' ? 'ፍየል' : 'በግ')
+            : resolvedPricing.selectedOption.label || (resolvedPricing.selectedKey === 'goat' ? 'Goat' : 'Sheep')
+        })`
+      : baseTitle;
 
   // Check if eligible for Free Doorstep Delivery:
   // Custom packages with >= 3 categories or Pre-Made celebration bundles
@@ -162,7 +185,7 @@ export const PackageOrderModal: React.FC<PackageOrderModalProps> = ({
     packageItem != null
   );
 
-  const basePackagePrice = packageItem?.packagePrice || customPackage?.totalPrice || 0;
+  const basePackagePrice = resolvedPricing ? resolvedPricing.packagePrice : (customPackage?.totalPrice || 0);
   const deliveryFee = paymentMode === 'full' && isDelivery && !isFreeDeliveryEligible && selectedVehicleQuote ? selectedVehicleQuote.deliveryFee : 0;
   const grandTotal = basePackagePrice + deliveryFee;
   const depositAmount = Math.round(basePackagePrice * 0.5);
@@ -170,7 +193,10 @@ export const PackageOrderModal: React.FC<PackageOrderModalProps> = ({
   const currentPayAmount = paymentMode === 'deposit' ? depositAmount : grandTotal;
 
   // Derive load items from package with precise item classifier
-  const rawItems = packageItem?.items || customPackage?.items || [];
+  const rawItems = useMemo(
+    () => (packageItem ? getResolvedPackageItems(packageItem, selectedLivestock) : customPackage?.items || []),
+    [packageItem, selectedLivestock, customPackage]
+  );
   const loadItems: Array<{ type: string; name?: string; quantity: number; weightKg?: number }> = useMemo(() => {
     if (!rawItems || rawItems.length === 0) {
       return [{ type: 'package', name: packageName, quantity: 1, weightKg: 25 }];
@@ -387,7 +413,8 @@ export const PackageOrderModal: React.FC<PackageOrderModalProps> = ({
 
       const packageDetailsJson = JSON.stringify({
         preMadeId: packageItem?.id,
-        items: packageItem?.items || customPackage?.items || [],
+        selectedLivestock: resolvedPricing?.hasLivestockChoice ? resolvedPricing.selectedKey : undefined,
+        items: rawItems,
         categoriesCount: distinctCategoriesCount || 3,
         vehicleType: selectedVehicleId,
         deliveryFee: isDelivery && !isFreeDeliveryEligible && selectedVehicleQuote ? selectedVehicleQuote.deliveryFee : 0,
@@ -905,6 +932,48 @@ export const PackageOrderModal: React.FC<PackageOrderModalProps> = ({
                       )}
                     </div>
 
+                    {/* Sheep / Goat Choice inside Checkout (if package supports livestock option) */}
+                    {packageItem && resolvedPricing?.hasLivestockChoice && packageItem.livestockOptions && (
+                      <div className="pt-2 border-t border-black/5 dark:border-white/5 space-y-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider opacity-75 block">
+                          {isAmharic ? 'የከብት ምርጫ (በግ ወይም ፍየል):' : 'Choose Livestock Option:'}
+                        </span>
+                        <div className="grid grid-cols-2 gap-2">
+                          {packageItem.livestockOptions.map((opt) => {
+                            const isOptActive = resolvedPricing.selectedKey === opt.key;
+                            return (
+                              <button
+                                key={opt.key}
+                                type="button"
+                                onClick={() => setSelectedLivestock(opt.key)}
+                                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                                  isOptActive
+                                    ? 'bg-amber-500/15 border-amber-500 text-amber-500 ring-1 ring-amber-500/30'
+                                    : isDark
+                                      ? 'bg-white/5 border-white/10 opacity-75 hover:opacity-100'
+                                      : 'bg-neutral-50 border-neutral-200 opacity-80 hover:opacity-100'
+                                }`}
+                              >
+                                <div className="text-xs font-bold truncate">
+                                  {isAmharic ? (opt.amharicLabel || (opt.key === 'goat' ? 'ፍየል' : 'በግ')) : (opt.label || (opt.key === 'goat' ? 'Goat' : 'Sheep'))}
+                                </div>
+                                <div className="flex items-center gap-1.5 mt-0.5">
+                                  {opt.originalPrice > opt.packagePrice && (
+                                    <span className="text-[10px] line-through opacity-50 font-mono">
+                                      {formatPrice(opt.originalPrice)}
+                                    </span>
+                                  )}
+                                  <span className="text-xs font-mono font-bold">
+                                    {formatPrice(opt.packagePrice)}
+                                  </span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Included Items Pills */}
                     {rawItems.length > 0 && (
                       <div className="pt-2 border-t border-black/5 dark:border-white/5">
@@ -931,6 +1000,15 @@ export const PackageOrderModal: React.FC<PackageOrderModalProps> = ({
 
                     {/* Financial Breakdown & Amount Due Now */}
                     <div className="pt-2 border-t border-black/5 dark:border-white/5 space-y-2 text-xs">
+                      {resolvedPricing && resolvedPricing.savings > 0 && (
+                        <div className="flex justify-between items-center text-emerald-500 font-semibold">
+                          <span>{isAmharic ? 'የበዓል ቅናሽ (ከቀድሞ ዋጋ):' : 'Festival Discount:'}</span>
+                          <span className="font-mono">
+                            <span className="line-through opacity-60 mr-1.5">{formatPrice(resolvedPricing.originalPrice)}</span>
+                            <span>-{formatPrice(resolvedPricing.savings)} ({resolvedPricing.discountPercent}% OFF)</span>
+                          </span>
+                        </div>
+                      )}
                       <div className="flex justify-between items-center opacity-80">
                         <span>{isAmharic ? 'የጥቅል መነሻ ዋጋ:' : 'Package Price:'}</span>
                         <span className="font-mono font-medium">{formatPrice(basePackagePrice)}</span>

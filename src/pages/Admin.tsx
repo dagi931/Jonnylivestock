@@ -8,6 +8,7 @@ import { formatPrice, formatWeight, getPhoneCallLink, getWhatsAppLink } from '..
 import { useTheme } from '../context/ThemeContext';
 import { api, Order, AdminNotification } from '../services/api';
 import { SlipPreviewModal } from '../components/modals/SlipPreviewModal';
+import { PackageEditorModal } from '../components/admin/PackageEditorModal';
 import { useRealtimeEvent } from '../context/RealtimeContext';
 import { ThemeToggle } from '../components/common/ThemeToggle';
 import { LanguageToggle } from '../components/common/LanguageToggle';
@@ -233,26 +234,8 @@ export const Admin: React.FC = () => {
   // Celebration Packages State
   const [packagesList, setPackagesList] = useState<PreMadePackage[]>([]);
   const [catalogItems, setCatalogItems] = useState<PackageCatalogItem[]>([]);
-  const [isAddPackageOpen, setIsAddPackageOpen] = useState(false);
-  const [newPkgName, setNewPkgName] = useState('');
-  const [newPkgAmharicName, setNewPkgAmharicName] = useState('');
-  const [newPkgTagline, setNewPkgTagline] = useState('');
-  const [newPkgBadge, setNewPkgBadge] = useState('Most Popular');
-  const [newPkgDescription, setNewPkgDescription] = useState('');
-  const [newPkgImage, setNewPkgImage] = useState('');
-  const [newPkgOriginalPrice, setNewPkgOriginalPrice] = useState<number>(18000);
-  const [newPkgPackagePrice, setNewPkgPackagePrice] = useState<number>(16000);
-  const [newPkgFeatured, setNewPkgFeatured] = useState<boolean>(true);
-  const [newPkgSelectedItems, setNewPkgSelectedItems] = useState<PackageCatalogItem[]>([]);
-  const [isDraggingPkgImage, setIsDraggingPkgImage] = useState(false);
-  const [isUploadingPkgImage, setIsUploadingPkgImage] = useState(false);
-  const [pkgImageUploadMode, setPkgImageUploadMode] = useState<'upload' | 'url'>('upload');
-  const pkgImageInputRef = useRef<HTMLInputElement>(null);
-  const [customItemName, setCustomItemName] = useState('');
-  const [customItemCategory, setCustomItemCategory] = useState<'meat_livestock' | 'wine' | 'eggs' | 'flowers'>('meat_livestock');
-  const [customItemPrice, setCustomItemPrice] = useState<number>(1500);
-  const [newPkgTotalSlots, setNewPkgTotalSlots] = useState<number>(10);
-  const [newPkgAvailableSlots, setNewPkgAvailableSlots] = useState<number>(10);
+  const [isPackageModalOpen, setIsPackageModalOpen] = useState(false);
+  const [editingPackage, setEditingPackage] = useState<PreMadePackage | null>(null);
   const [expandedPkgIds, setExpandedPkgIds] = useState<Record<string, boolean>>({});
 
   // Contact Messages State
@@ -1459,141 +1442,29 @@ export const Admin: React.FC = () => {
   };
 
   // ==================== CELEBRATION PACKAGES HANDLERS ====================
-  const handleToggleCatalogItem = (item: PackageCatalogItem) => {
-    setNewPkgSelectedItems(prev => {
-      const exists = prev.some(i => i.id === item.id);
-      if (exists) {
-        return prev.filter(i => i.id !== item.id);
-      } else {
-        return [...prev, item];
-      }
-    });
+  const handleOpenCreatePackage = () => {
+    setEditingPackage(null);
+    setIsPackageModalOpen(true);
   };
 
-  const handleAddCustomItem = () => {
-    if (!customItemName.trim()) {
-      showAlert('error', 'Item name is required');
-      return;
-    }
-    const customItem: PackageCatalogItem = {
-      id: `custom-${Date.now().toString().slice(-4)}`,
-      name: customItemName.trim(),
-      category: customItemCategory,
-      description: 'Custom celebration item included in package',
-      price: Number(customItemPrice) || 1000,
-      image: 'https://images.unsplash.com/photo-1548550023-2bdb3c5beed7?auto=format&fit=crop&w=400&q=80'
-    };
-    setNewPkgSelectedItems(prev => [...prev, customItem]);
-    setCustomItemName('');
-    setCustomItemPrice(1500);
-    showAlert('success', `✓ Added "${customItem.name}" to package contents`);
+  const handleOpenEditPackage = (pkg: PreMadePackage) => {
+    setEditingPackage(pkg);
+    setIsPackageModalOpen(true);
   };
 
-  const handlePackageImageFile = async (file: File) => {
-    if (!file.type.startsWith('image/')) {
-      showAlert('error', 'Please drop a valid image file (JPG, PNG, WEBP, GIF)');
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      if (e.target?.result) {
-        setNewPkgImage(e.target.result as string);
-      }
-    };
-    reader.readAsDataURL(file);
-
-    setIsUploadingPkgImage(true);
-    try {
-      const res = await api.uploadPackageImage(file);
-      if (res.success && res.url) {
-        setNewPkgImage(res.url);
-        showAlert('success', '✓ Package image uploaded successfully');
-      }
-    } catch {
-      // Local preview remains
-    } finally {
-      setIsUploadingPkgImage(false);
-    }
-  };
-
-  const handlePackageDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDraggingPkgImage(true);
-  };
-
-  const handlePackageDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDraggingPkgImage(false);
-  };
-
-  const handlePackageDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDraggingPkgImage(false);
-
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      const file = e.dataTransfer.files[0];
-      handlePackageImageFile(file);
-    }
-  };
-
-  const handleAddPackageSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newPkgName.trim()) {
-      showAlert('error', 'Package name is required');
-      return;
-    }
-    if (!newPkgDescription.trim()) {
-      showAlert('error', 'Package description is required');
-      return;
-    }
-    if (!newPkgImage.trim()) {
-      showAlert('error', 'Package image is required (upload or URL)');
-      return;
-    }
-    if (newPkgSelectedItems.length === 0) {
-      showAlert('error', 'Please select or add at least one item included in this package');
-      return;
-    }
-
-    const defaultOriginal = Number(newPkgOriginalPrice) || (Number(newPkgPackagePrice) + 2000);
-    const defaultPackagePrice = Number(newPkgPackagePrice) || 15000;
-
-    const res = await api.createPackage({
-      name: newPkgName.trim(),
-      amharicName: newPkgAmharicName.trim() || undefined,
-      tagline: newPkgTagline.trim() || undefined,
-      badge: newPkgBadge.trim() || 'Special Package',
-      description: newPkgDescription.trim(),
-      image: newPkgImage.trim(),
-      originalPrice: defaultOriginal,
-      packagePrice: defaultPackagePrice,
-      featured: newPkgFeatured,
-      items: newPkgSelectedItems,
-      totalSlots: Number(newPkgTotalSlots) || 10,
-      availableSlots: Number(newPkgAvailableSlots) !== undefined ? Number(newPkgAvailableSlots) : 10
-    });
-
-    if (res.success && res.data) {
-      showAlert('success', `✓ Package "${res.data.name}" created and published!`);
-      setIsAddPackageOpen(false);
-      setNewPkgName('');
-      setNewPkgAmharicName('');
-      setNewPkgTagline('');
-      setNewPkgBadge('Most Popular');
-      setNewPkgDescription('');
-      setNewPkgImage('');
-      setNewPkgOriginalPrice(18000);
-      setNewPkgPackagePrice(16000);
-      setNewPkgTotalSlots(10);
-      setNewPkgAvailableSlots(10);
-      setNewPkgSelectedItems([]);
-      loadDashboardData();
+  const handlePackageSaved = (savedPkg: PreMadePackage, isEdit: boolean) => {
+    showAlert(
+      'success',
+      isEdit
+        ? `✓ Package "${savedPkg.name}" updated successfully!`
+        : `✓ Package "${savedPkg.name}" created and published!`
+    );
+    setIsPackageModalOpen(false);
+    setEditingPackage(null);
+    if (isEdit) {
+      setPackagesList(prev => prev.map(p => (p.id === savedPkg.id ? savedPkg : p)));
     } else {
-      showAlert('error', res.error || 'Failed to create package');
+      loadDashboardData();
     }
   };
 
@@ -3625,7 +3496,7 @@ export const Admin: React.FC = () => {
               </div>
 
               <button
-                onClick={() => setIsAddPackageOpen(true)}
+                onClick={handleOpenCreatePackage}
                 className="flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#C18A45] hover:bg-[#A06E35] text-white font-extrabold text-xs shadow-md transition-all cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-4 h-4 stroke-[3]" />
@@ -3654,7 +3525,7 @@ export const Admin: React.FC = () => {
                   {isAmharic ? 'የመጀመሪያዎን የበዓል ጥቅል ለመፍጠር ከታች ያለውን ቁልፍ ይጫኑ።' : 'Click below to create your first holiday celebration package.'}
                 </p>
                 <button
-                  onClick={() => setIsAddPackageOpen(true)}
+                  onClick={handleOpenCreatePackage}
                   className="px-4 py-2 rounded-xl bg-[#C18A45] hover:bg-[#A06E35] text-white font-bold text-xs"
                 >
                   + {isAmharic ? 'ጥቅል ጨምር' : 'Add Package'}
@@ -3665,6 +3536,7 @@ export const Admin: React.FC = () => {
                 {packagesList.map((pkg, pIdx) => {
                   const pkgKey = String(pkg.id || `pkg-${pIdx}`);
                   const isExpanded = Boolean(expandedPkgIds[pkgKey]);
+                  const hasDualOptions = Array.isArray(pkg.livestockOptions) && pkg.livestockOptions.length > 0;
 
                   return (
                     <div
@@ -3725,14 +3597,14 @@ export const Admin: React.FC = () => {
 
                         {/* Content Details */}
                         <div className="p-3.5 sm:p-4 space-y-2.5">
-                          {pkg.tagline && (
+                          {(isAmharic && pkg.amharicTagline ? pkg.amharicTagline : pkg.tagline) && (
                             <div className="text-xs font-semibold text-amber-500 italic line-clamp-1">
-                              "{pkg.tagline}"
+                              "{isAmharic && pkg.amharicTagline ? pkg.amharicTagline : pkg.tagline}"
                             </div>
                           )}
 
                           <p className="text-xs opacity-80 line-clamp-2 leading-relaxed">
-                            {pkg.description}
+                            {isAmharic && pkg.amharicDescription ? pkg.amharicDescription : pkg.description}
                           </p>
 
                           {/* Included Contents Dropdown Button */}
@@ -3752,8 +3624,8 @@ export const Admin: React.FC = () => {
                               }`}
                             >
                               <span className="flex items-center gap-1.5 font-bold">
-                                <span>{isAmharic ? 'የተካተቱ ዕቃዎች' : 'Included Items'} ({pkg.items?.length || 0})</span>
-                                <span className="text-[10px] opacity-70 font-normal">• {pkg.categoryCount} {isAmharic ? 'ምድቦች' : 'Categories'}</span>
+                                <span>{isAmharic ? 'የተካተቱ ዕቃዎች' : 'Included Elements'} ({pkg.items?.length || 0})</span>
+                                <span className="text-[10px] opacity-70 font-normal">• {pkg.categoryCount} {isAmharic ? 'ምድቦች' : 'Cat.'}</span>
                               </span>
                               <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${
                                 isExpanded ? 'rotate-180 text-amber-500' : ''
@@ -3768,10 +3640,10 @@ export const Admin: React.FC = () => {
                                     key={idx}
                                     className="text-[11px] px-2.5 py-1 rounded-lg bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 flex items-center justify-between gap-2"
                                   >
-                                    <span className="font-medium truncate">• {item.name}</span>
-                                    {item.price ? (
-                                      <span className="font-mono text-[10px] opacity-70 shrink-0">{formatPrice(item.price)}</span>
-                                    ) : null}
+                                    <span className="font-medium truncate">
+                                      • {isAmharic && item.amharicName ? item.amharicName : item.name}
+                                    </span>
+                                    <span className="font-mono text-[10px] opacity-80 shrink-0">{formatPrice(item.price)}</span>
                                   </div>
                                 ))}
                               </div>
@@ -3801,30 +3673,61 @@ export const Admin: React.FC = () => {
                     <div className={`p-4 sm:p-5 border-t flex items-center justify-between gap-3 ${
                       isDark ? 'bg-[#24170D] border-[#4A2C16]' : 'bg-[#FAF7F0] border-[#E4D4BC]'
                     }`}>
-                      <div>
-                        {pkg.originalPrice > pkg.packagePrice && (
-                          <div className="text-[10px] line-through opacity-50 font-mono">
-                            {formatPrice(pkg.originalPrice)}
+                      <div className="min-w-0 flex-1">
+                        {hasDualOptions && pkg.livestockOptions ? (
+                          <div className="space-y-1">
+                            {pkg.livestockOptions.map((opt) => (
+                              <div key={opt.key} className="flex items-center justify-between gap-2 text-xs">
+                                <span className="font-bold opacity-80">
+                                  {opt.key === 'sheep' ? (isAmharic ? 'በግ:' : 'Sheep:') : (isAmharic ? 'ፍየል:' : 'Goat:')}
+                                </span>
+                                <div className="flex items-center gap-1.5 font-mono">
+                                  {opt.originalPrice > opt.packagePrice && (
+                                    <span className="text-[10px] line-through opacity-50">{formatPrice(opt.originalPrice)}</span>
+                                  )}
+                                  <span className="font-bold text-amber-500">{formatPrice(opt.packagePrice)}</span>
+                                </div>
+                              </div>
+                            ))}
                           </div>
-                        )}
-                        <div className="font-serif font-extrabold text-base sm:text-lg text-amber-500">
-                          {formatPrice(pkg.packagePrice)}
-                        </div>
-                        {pkg.savings > 0 && (
-                          <div className="text-[10px] text-emerald-500 font-bold">
-                            {isAmharic ? `ቅናሽ ${formatPrice(pkg.savings)}` : `Save ${formatPrice(pkg.savings)}`}
+                        ) : (
+                          <div>
+                            {pkg.originalPrice > pkg.packagePrice && (
+                              <div className="text-[10px] line-through opacity-50 font-mono">
+                                {formatPrice(pkg.originalPrice)}
+                              </div>
+                            )}
+                            <div className="font-serif font-extrabold text-base sm:text-lg text-amber-500">
+                              {formatPrice(pkg.packagePrice)}
+                            </div>
+                            {pkg.savings > 0 && (
+                              <div className="text-[10px] text-emerald-500 font-bold">
+                                {isAmharic ? `ቅናሽ ${formatPrice(pkg.savings)}` : `Save ${formatPrice(pkg.savings)}`}
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleDeletePackage(pkg.id, pkg.name)}
-                        className="p-2.5 rounded-xl text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer border border-red-500/20"
-                        title={isAmharic ? 'ጥቅሉን ሰርዝ' : 'Delete Package'}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditPackage(pkg)}
+                          className="px-3 py-2 rounded-xl text-amber-500 hover:bg-amber-500/15 transition-colors cursor-pointer border border-amber-500/30 flex items-center gap-1 text-xs font-bold"
+                          title={isAmharic ? 'ጥቅሉን አስተካክል' : 'Edit Package Details & Prices'}
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>{isAmharic ? 'አርትዕ' : 'Edit'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePackage(pkg.id, pkg.name)}
+                          className="p-2.5 rounded-xl text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer border border-red-500/20"
+                          title={isAmharic ? 'ጥቅሉን ሰርዝ' : 'Delete Package'}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -6335,400 +6238,21 @@ export const Admin: React.FC = () => {
         </div>
       )}
 
-      {/* Add Celebration Package Modal */}
-      {isAddPackageOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div
-            className={`relative w-full max-w-lg max-h-[88vh] rounded-3xl border shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200 ${
-              isDark ? 'bg-[#24170D] border-[#4A2C16] text-[#F4E8D0]' : 'bg-white border-[#E4D4BC] text-[#2A1A0D]'
-            }`}
-          >
-            {/* Fixed Header */}
-            <div className="p-4 sm:p-5 border-b flex items-center justify-between shrink-0" style={{ borderColor: isDark ? '#4A2C16' : '#E4D4BC' }}>
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center">
-                  <Gift className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-serif font-bold text-base sm:text-lg leading-tight">{isAmharic ? 'የበዓል ጥቅል ፍጠር' : 'Create Celebration Package'}</h3>
-                  <p className="text-[11px] opacity-70">{isAmharic ? 'ጥቅሉን በቀጥታ ወደ ዳታቤዝ ያስገቡ' : 'Add bundle directly to database'}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsAddPackageOpen(false)}
-                className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 opacity-70 hover:opacity-100 transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Form with Scrollable Content & Sticky Footer */}
-            <form onSubmit={handleAddPackageSubmit} className="flex flex-col flex-1 min-h-0">
-              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
-                
-                {/* Package Titles */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase mb-1 opacity-80">{isAmharic ? 'ስም (በእንግሊዝኛ) *' : 'Name (English) *'}</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. Enkutatash Royal Feast"
-                      value={newPkgName}
-                      onChange={(e) => setNewPkgName(e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-xl text-xs border bg-transparent"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase mb-1 opacity-80">{isAmharic ? 'ስም (በአማርኛ)' : 'Name (Amharic)'}</label>
-                    <input
-                      type="text"
-                      placeholder="የእንቁጣጣሽ ድግስ ጥቅል"
-                      value={newPkgAmharicName}
-                      onChange={(e) => setNewPkgAmharicName(e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-xl text-xs border bg-transparent"
-                    />
-                  </div>
-                </div>
-
-                {/* Tagline & Badge */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase mb-1 opacity-80">{isAmharic ? 'ንዑስ ርዕስ / መግለጫ' : 'Tagline / Subtitle'}</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Holiday Feast for 15-20 Guests"
-                      value={newPkgTagline}
-                      onChange={(e) => setNewPkgTagline(e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-xl text-xs border bg-transparent"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase mb-1 opacity-80">{isAmharic ? 'የባጅ ምልክት' : 'Badge Label'}</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Most Popular, Holiday Special"
-                      value={newPkgBadge}
-                      onChange={(e) => setNewPkgBadge(e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-xl text-xs border bg-transparent"
-                    />
-                  </div>
-                </div>
-
-                {/* Description */}
-                <div>
-                  <label className="block text-[11px] font-bold uppercase mb-1 opacity-80">{isAmharic ? 'መግለጫ *' : 'Description *'}</label>
-                  <textarea
-                    rows={2}
-                    required
-                    placeholder="Describe included meats, beverages, and celebration items..."
-                    value={newPkgDescription}
-                    onChange={(e) => setNewPkgDescription(e.target.value)}
-                    className="w-full px-3 py-1.5 rounded-xl text-xs border bg-transparent"
-                  />
-                </div>
-
-                {/* Pricing & Featured */}
-                <div className="grid grid-cols-3 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase mb-1 opacity-80">{isAmharic ? 'የመሸጫ ዋጋ *' : 'Selling Price *'}</label>
-                    <input
-                      type="number"
-                      required
-                      min={1}
-                      value={newPkgPackagePrice}
-                      onChange={(e) => setNewPkgPackagePrice(Number(e.target.value))}
-                      className="w-full px-3 py-1.5 rounded-xl text-xs border bg-transparent font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase mb-1 opacity-80">{isAmharic ? 'የቀድሞ ዋጋ *' : 'Original Price *'}</label>
-                    <input
-                      type="number"
-                      required
-                      min={1}
-                      value={newPkgOriginalPrice}
-                      onChange={(e) => setNewPkgOriginalPrice(Number(e.target.value))}
-                      className="w-full px-3 py-1.5 rounded-xl text-xs border bg-transparent font-mono"
-                    />
-                  </div>
-                  <div className="flex flex-col justify-end">
-                    <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer pb-2">
-                      <input
-                        type="checkbox"
-                        checked={newPkgFeatured}
-                        onChange={(e) => setNewPkgFeatured(e.target.checked)}
-                        className="w-3.5 h-3.5 rounded text-amber-500"
-                      />
-                      <span className="text-[11px]">{isAmharic ? 'በጉልህ የሚታይ' : 'Featured'}</span>
-                    </label>
-                  </div>
-                </div>
-
-                {/* Slots Capacity */}
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase mb-1 opacity-80">{isAmharic ? 'ያሉ ክፍት ቦታዎች (Slots) *' : 'Available Slots *'}</label>
-                    <input
-                      type="number"
-                      required
-                      min={0}
-                      value={newPkgAvailableSlots}
-                      onChange={(e) => setNewPkgAvailableSlots(Math.max(0, parseInt(e.target.value) || 0))}
-                      className="w-full px-3 py-1.5 rounded-xl text-xs border bg-transparent font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase mb-1 opacity-80">{isAmharic ? 'ጠቅላላ ገደብ *' : 'Total Cap *'}</label>
-                    <input
-                      type="number"
-                      required
-                      min={1}
-                      value={newPkgTotalSlots}
-                      onChange={(e) => setNewPkgTotalSlots(Math.max(1, parseInt(e.target.value) || 1))}
-                      className="w-full px-3 py-1.5 rounded-xl text-xs border bg-transparent font-mono"
-                    />
-                  </div>
-                </div>
-
-                {/* Real-time Savings Banner */}
-                {newPkgOriginalPrice > newPkgPackagePrice && (
-                  <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs flex items-center justify-between">
-                    <span className="text-[11px]">{isAmharic ? 'የቅናሽ ቁጠባ:' : 'Savings Discount:'}</span>
-                    <span className="font-mono font-bold text-[11px]">
-                      {isAmharic ? `${formatPrice(newPkgOriginalPrice - newPkgPackagePrice)} ይቆጥቡ` : `Save ${formatPrice(newPkgOriginalPrice - newPkgPackagePrice)}`} ({Math.round(((newPkgOriginalPrice - newPkgPackagePrice) / newPkgOriginalPrice) * 100)}% {isAmharic ? 'ቅናሽ' : 'OFF'})
-                    </span>
-                  </div>
-                )}
-
-                {/* Image Uploader (Enhanced & Enlarged) */}
-                <div className="space-y-2 pt-1">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-xs font-bold uppercase opacity-90">
-                      {isAmharic ? 'የጥቅሉ ሽፋን ፎቶ *' : 'Package Cover Photo *'}
-                    </label>
-                    <div className="flex items-center gap-1 text-[10px]">
-                      <button
-                        type="button"
-                        onClick={() => setPkgImageUploadMode('upload')}
-                        className={`px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
-                          pkgImageUploadMode === 'upload' ? 'bg-amber-500 text-black shadow-sm' : 'opacity-60 hover:opacity-100'
-                        }`}
-                      >
-                        {isAmharic ? 'ፋይል ምረጥ' : 'File Upload'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPkgImageUploadMode('url')}
-                        className={`px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
-                          pkgImageUploadMode === 'url' ? 'bg-amber-500 text-black shadow-sm' : 'opacity-60 hover:opacity-100'
-                        }`}
-                      >
-                        {isAmharic ? 'የሊንክ አድራሻ' : 'Paste URL'}
-                      </button>
-                    </div>
-                  </div>
-
-                  <input
-                    type="file"
-                    ref={pkgImageInputRef}
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      if (e.target.files && e.target.files[0]) {
-                        handlePackageImageFile(e.target.files[0]);
-                      }
-                    }}
-                  />
-
-                  {pkgImageUploadMode === 'upload' ? (
-                    newPkgImage ? (
-                      <div
-                        className={`flex items-center gap-4 p-3.5 rounded-2xl border ${
-                          isDark ? 'bg-[#1B1208] border-[#4A2C16]' : 'bg-[#FAF7F0] border-[#E4D4BC]'
-                        }`}
-                      >
-                        <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden shrink-0 border border-black/10 dark:border-white/10 bg-black/10 shadow-sm">
-                          <img src={newPkgImage} alt="Package Preview" className="w-full h-full object-cover" />
-                          {isUploadingPkgImage && (
-                            <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                              <RefreshCw className="w-6 h-6 text-[#C18A45] animate-spin" />
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs sm:text-sm font-bold text-[#C18A45]">
-                              {isUploadingPkgImage ? (isAmharic ? 'ምስል በመጫን ላይ...' : 'Uploading image...') : (isAmharic ? '✓ ፎቶው ተያይዟል' : '✓ High-Res Photo Attached')}
-                            </span>
-                          </div>
-                          <p className="text-[11px] opacity-60 truncate mt-1">
-                            {newPkgImage.startsWith('data:') ? (isAmharic ? 'ለህትመት ዝግጁ' : 'Ready for publishing') : newPkgImage}
-                          </p>
-                          <div className="mt-3 flex items-center gap-3">
-                            <button
-                              type="button"
-                              onClick={() => pkgImageInputRef.current?.click()}
-                              className="px-3 py-1 rounded-lg bg-[#C18A45]/15 hover:bg-[#C18A45]/25 text-[#C18A45] text-xs font-bold transition-all cursor-pointer"
-                            >
-                              {isAmharic ? 'ፎቶ ቀይር' : 'Change Photo'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setNewPkgImage('')}
-                              className="text-xs font-semibold text-red-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              <span>{isAmharic ? 'አስወግድ' : 'Remove'}</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div
-                        onDragOver={handlePackageDragOver}
-                        onDragLeave={handlePackageDragLeave}
-                        onDrop={handlePackageDrop}
-                        onClick={() => pkgImageInputRef.current?.click()}
-                        className={`cursor-pointer rounded-2xl border-2 border-dashed p-6 sm:p-8 text-center transition-all select-none group ${
-                          isDraggingPkgImage
-                            ? 'border-amber-500 bg-amber-500/20 scale-[1.01]'
-                            : isDark
-                            ? 'border-[#4A2C16] hover:border-amber-500/70 bg-[#1B1208]/80 hover:bg-[#1B1208]'
-                            : 'border-[#E4D4BC] hover:border-amber-500/70 bg-[#FAF7F0] hover:bg-[#F3EDE2]'
-                        }`}
-                      >
-                        <div className="flex flex-col items-center justify-center gap-2">
-                          <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-                            <UploadCloud className="w-6 h-6" />
-                          </div>
-                          <div>
-                            <p className="text-xs sm:text-sm font-bold">
-                              {isAmharic ? 'የጥቅሉን ፎቶ እዚህ ይጎትቱ ወይም ' : 'Drag & drop high-resolution photo here, or '}
-                              <span className="text-amber-500 underline">{isAmharic ? 'ፋይል ይምረጡ' : 'browse files'}</span>
-                            </p>
-                            <p className="text-[11px] opacity-60 mt-0.5">
-                              JPG, PNG, WEBP, GIF (እስከ 50MB)
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  ) : (
-                    <div className="space-y-2">
-                      <input
-                        type="text"
-                        placeholder="https://images.unsplash.com/... or /uploads/..."
-                        value={newPkgImage}
-                        onChange={(e) => setNewPkgImage(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl text-xs border bg-transparent font-mono"
-                      />
-                      {newPkgImage && (
-                        <div className="flex items-center gap-3 p-2 rounded-xl border bg-black/5 dark:bg-white/5">
-                          <img
-                            src={newPkgImage}
-                            alt="URL Preview"
-                            className="w-16 h-16 rounded-lg object-cover border"
-                            onError={(e) => {
-                              (e.target as HTMLElement).style.display = 'none';
-                            }}
-                          />
-                          <span className="text-xs opacity-70">{isAmharic ? 'የሊንክ ቅድመ እይታ' : 'URL preview attached'}</span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Included Items Selector */}
-                <div className="space-y-2 pt-2 border-t border-black/10 dark:border-white/10">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider opacity-90">
-                      {isAmharic ? `የተካተቱ እቃዎች (${newPkgSelectedItems.length} ተመርጠዋል) *` : `Included Items (${newPkgSelectedItems.length} selected) *`}
-                    </label>
-                    <span className="text-[10.5px] text-amber-500 font-semibold">{isAmharic ? 'ለመምረጥ ይጫኑ' : 'Click to select'}</span>
-                  </div>
-
-                  {/* Available Catalog Items */}
-                  <div className="grid grid-cols-2 gap-1.5 max-h-36 overflow-y-auto p-1 border rounded-2xl border-black/5 dark:border-white/5">
-                    {catalogItems.map((item) => {
-                      const isSelected = newPkgSelectedItems.some(i => i.id === item.id);
-                      return (
-                        <button
-                          type="button"
-                          key={item.id}
-                          onClick={() => handleToggleCatalogItem(item)}
-                          className={`p-1.5 rounded-xl border text-left flex items-center gap-1.5 transition-all cursor-pointer ${
-                            isSelected
-                              ? 'bg-amber-500/20 border-amber-500 text-amber-500'
-                              : 'bg-black/5 dark:bg-white/5 border-transparent opacity-70 hover:opacity-100'
-                          }`}
-                        >
-                          <div className="w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 border-current">
-                            {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-[10.5px] font-bold truncate">{item.name}</div>
-                            <div className="text-[9px] opacity-70">{formatPrice(item.price)}</div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Quick Add Custom Item */}
-                  <div className="pt-1 flex flex-col sm:flex-row gap-1.5 items-center">
-                    <input
-                      type="text"
-                      placeholder={isAmharic ? 'ብጁ እቃ (ለምሳሌ፦ 5 ኪሎ በርበሬ)' : 'Custom item (e.g. 5kg Extra Berbere)'}
-                      value={customItemName}
-                      onChange={(e) => setCustomItemName(e.target.value)}
-                      className="flex-1 w-full px-2.5 py-1.5 rounded-xl text-xs border bg-transparent"
-                    />
-                    <select
-                      value={customItemCategory}
-                      onChange={(e) => setCustomItemCategory(e.target.value as any)}
-                      className="w-full sm:w-32 px-2 py-1.5 rounded-xl text-xs border bg-transparent"
-                    >
-                      <option value="meat_livestock" className="text-black">{isAmharic ? 'ስጋ' : 'Meat'}</option>
-                      <option value="wine" className="text-black">{isAmharic ? 'ወይን፣ ውስኪ & ጠጅ' : 'Wine, Whiskies & Tej'}</option>
-                      <option value="eggs" className="text-black">{isAmharic ? 'ትኩስ እንቁላል' : 'Fresh Eggs'}</option>
-                      <option value="flowers" className="text-black">{isAmharic ? 'አበቦች' : 'Flowers'}</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={handleAddCustomItem}
-                      className="w-full sm:w-auto px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-500 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
-                    >
-                      {isAmharic ? '+ አክል' : '+ Add'}
-                    </button>
-                  </div>
-                </div>
-
-              </div>
-
-              {/* Sticky Footer */}
-              <div className="p-3.5 sm:p-4 border-t shrink-0 flex items-center gap-2 bg-black/[0.02] dark:bg-white/[0.02]" style={{ borderColor: isDark ? '#4A2C16' : '#E4D4BC' }}>
-                <button
-                  type="button"
-                  onClick={() => setIsAddPackageOpen(false)}
-                  className="w-1/3 py-2.5 rounded-xl border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                >
-                  {isAmharic ? 'ሰርዝ' : 'Cancel'}
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-extrabold text-xs shadow-md hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer"
-                >
-                  {isAmharic ? 'የበዓል ጥቅሉን ይፋ አድርግ' : 'Publish Celebration Package'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Create / Edit Celebration Package Modal */}
+      <PackageEditorModal
+        isOpen={isPackageModalOpen}
+        editingPackage={editingPackage}
+        catalogItems={catalogItems}
+        isDark={isDark}
+        isAmharic={isAmharic}
+        adminToken={adminToken || undefined}
+        onClose={() => {
+          setIsPackageModalOpen(false);
+          setEditingPackage(null);
+        }}
+        onSaved={handlePackageSaved}
+        showAlert={showAlert}
+      />
 
       {/* Restock Package Slots Modal */}
       {restockModalPackage && (

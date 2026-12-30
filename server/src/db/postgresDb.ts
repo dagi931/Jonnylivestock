@@ -349,6 +349,46 @@ export class PostgresDB {
   }
 
   // ==================== CELEBRATION PACKAGES ====================
+  private static formatPackageRow(p: any, fallbackImage?: string): PreMadePackage {
+    const totalSlots = p.totalSlots !== undefined && p.totalSlots !== null ? Number(p.totalSlots) : 10;
+    const availableSlots = p.availableSlots !== undefined && p.availableSlots !== null ? Number(p.availableSlots) : totalSlots;
+    const isOutOfStock = p.isOutOfStock !== undefined && p.isOutOfStock !== null ? Boolean(p.isOutOfStock) : availableSlots <= 0;
+
+    let safeImage = p.image;
+    if (
+      typeof safeImage !== 'string' ||
+      (!safeImage.startsWith('https://') &&
+        !safeImage.startsWith('/') &&
+        !safeImage.startsWith('http://localhost') &&
+        !safeImage.startsWith('http://127.0.0.1'))
+    ) {
+      const canonical = PRE_MADE_PACKAGES.find(c => c.id === p.id);
+      safeImage = fallbackImage || (canonical ? canonical.image : 'https://images.unsplash.com/photo-1484557052118-f32bd25b45b5?auto=format&fit=crop&fm=webp&q=65&w=480&h=208');
+    }
+
+    return {
+      id: p.id,
+      name: p.name,
+      amharicName: p.amharicName || undefined,
+      tagline: p.tagline || '',
+      amharicTagline: p.amharicTagline || undefined,
+      description: p.description,
+      amharicDescription: p.amharicDescription || undefined,
+      categoryCount: p.categoryCount,
+      items: (p.items as unknown) as PackageCatalogItem[],
+      originalPrice: Number(p.originalPrice),
+      packagePrice: Number(p.packagePrice),
+      savings: Number(p.savings ?? Math.max(0, Number(p.originalPrice) - Number(p.packagePrice))),
+      livestockOptions: Array.isArray(p.livestockOptions) ? p.livestockOptions : undefined,
+      badge: p.badge,
+      image: safeImage,
+      featured: p.featured,
+      totalSlots,
+      availableSlots,
+      isOutOfStock
+    };
+  }
+
   public static async getPackages(): Promise<PreMadePackage[]> {
     try {
       const db = prisma as any;
@@ -362,12 +402,15 @@ export class PostgresDB {
               name: p.name,
               amharicName: p.amharicName || null,
               tagline: p.tagline || null,
+              amharicTagline: p.amharicTagline || null,
               description: p.description,
+              amharicDescription: p.amharicDescription || null,
               categoryCount: p.categoryCount || (p.items ? new Set(p.items.map(i => i.category)).size : 1),
               items: p.items as any,
               originalPrice: Number(p.originalPrice),
               packagePrice: Number(p.packagePrice),
-              savings: Number(p.savings || (p.originalPrice - p.packagePrice)),
+              savings: Number(p.savings ?? Math.max(0, p.originalPrice - p.packagePrice)),
+              livestockOptions: p.livestockOptions ? (p.livestockOptions as any) : null,
               badge: p.badge || 'Special Package',
               image: p.image,
               featured: Boolean(p.featured),
@@ -384,10 +427,11 @@ export class PostgresDB {
       });
 
       const canonicalOrder = [
-        'pkg-holiday-grand-feast',
-        'pkg-family-festive-hamper',
-        'pkg-traditional-goat-tej',
-        'pkg-gourmet-meat-wine'
+        'pkg-classic-gift',
+        'pkg-standard-gena',
+        'pkg-family-gena',
+        'pkg-prestige-gift',
+        'pkg-royal-premium'
       ];
       packages.sort((a: any, b: any) => {
         const idxA = canonicalOrder.indexOf(a.id);
@@ -399,36 +443,7 @@ export class PostgresDB {
         return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
       });
 
-      return packages.map((p: any) => {
-        const totalSlots = p.totalSlots !== undefined && p.totalSlots !== null ? Number(p.totalSlots) : 10;
-        const availableSlots = p.availableSlots !== undefined && p.availableSlots !== null ? Number(p.availableSlots) : totalSlots;
-        const isOutOfStock = p.isOutOfStock !== undefined && p.isOutOfStock !== null ? Boolean(p.isOutOfStock) : availableSlots <= 0;
-
-        let safeImage = p.image;
-        if (typeof safeImage !== 'string' || (!safeImage.startsWith('https://') && !safeImage.startsWith('/uploads/') && !safeImage.startsWith('http://localhost') && !safeImage.startsWith('http://127.0.0.1'))) {
-          const canonical = PRE_MADE_PACKAGES.find(c => c.id === p.id);
-          safeImage = canonical ? canonical.image : 'https://images.unsplash.com/photo-1484557052118-f32bd25b45b5?auto=format&fit=crop&fm=webp&q=65&w=480&h=208';
-        }
-
-        return {
-          id: p.id,
-          name: p.name,
-          amharicName: p.amharicName || undefined,
-          tagline: p.tagline || '',
-          description: p.description,
-          categoryCount: p.categoryCount,
-          items: (p.items as unknown) as PackageCatalogItem[],
-          originalPrice: p.originalPrice,
-          packagePrice: p.packagePrice,
-          savings: p.savings,
-          badge: p.badge,
-          image: safeImage,
-          featured: p.featured,
-          totalSlots,
-          availableSlots,
-          isOutOfStock
-        };
-      });
+      return packages.map((p: any) => this.formatPackageRow(p));
     } catch (e) {
       console.error('Error fetching packages from DB:', e);
       return PRE_MADE_PACKAGES;
@@ -442,28 +457,7 @@ export class PostgresDB {
         where: { id: { equals: id, mode: 'insensitive' } }
       });
       if (!p) return null;
-      const totalSlots = p.totalSlots !== undefined && p.totalSlots !== null ? Number(p.totalSlots) : 10;
-      const availableSlots = p.availableSlots !== undefined && p.availableSlots !== null ? Number(p.availableSlots) : totalSlots;
-      const isOutOfStock = p.isOutOfStock !== undefined && p.isOutOfStock !== null ? Boolean(p.isOutOfStock) : availableSlots <= 0;
-
-      return {
-        id: p.id,
-        name: p.name,
-        amharicName: p.amharicName || undefined,
-        tagline: p.tagline || '',
-        description: p.description,
-        categoryCount: p.categoryCount,
-        items: (p.items as unknown) as PackageCatalogItem[],
-        originalPrice: p.originalPrice,
-        packagePrice: p.packagePrice,
-        savings: p.savings,
-        badge: p.badge,
-        image: p.image,
-        featured: p.featured,
-        totalSlots,
-        availableSlots,
-        isOutOfStock
-      };
+      return this.formatPackageRow(p);
     } catch {
       return null;
     }
@@ -473,10 +467,13 @@ export class PostgresDB {
     name: string;
     amharicName?: string;
     tagline?: string;
+    amharicTagline?: string;
     description: string;
+    amharicDescription?: string;
     items: PackageCatalogItem[];
     originalPrice: number;
     packagePrice: number;
+    livestockOptions?: PreMadePackage['livestockOptions'];
     badge?: string;
     image: string;
     featured?: boolean;
@@ -501,12 +498,15 @@ export class PostgresDB {
         name: data.name.trim(),
         amharicName: data.amharicName ? data.amharicName.trim() : null,
         tagline: data.tagline ? data.tagline.trim() : null,
+        amharicTagline: data.amharicTagline ? data.amharicTagline.trim() : null,
         description: data.description.trim(),
+        amharicDescription: data.amharicDescription ? data.amharicDescription.trim() : null,
         categoryCount,
         items: data.items as any,
         originalPrice,
         packagePrice,
         savings,
+        livestockOptions: data.livestockOptions && data.livestockOptions.length > 0 ? (data.livestockOptions as any) : null,
         badge: data.badge ? data.badge.trim() : 'Special Package',
         image: data.image.trim(),
         featured: Boolean(data.featured),
@@ -516,24 +516,81 @@ export class PostgresDB {
       }
     });
 
-    return {
-      id: created.id,
-      name: created.name,
-      amharicName: created.amharicName || undefined,
-      tagline: created.tagline || '',
-      description: created.description,
-      categoryCount: created.categoryCount,
-      items: (created.items as unknown) as PackageCatalogItem[],
-      originalPrice: created.originalPrice,
-      packagePrice: created.packagePrice,
-      savings: created.savings,
-      badge: created.badge,
-      image: created.image,
-      featured: created.featured,
-      totalSlots: created.totalSlots,
-      availableSlots: created.availableSlots,
-      isOutOfStock: created.isOutOfStock
-    };
+    return this.formatPackageRow(created);
+  }
+
+  public static async updatePackage(
+    id: string,
+    data: Partial<{
+      name: string;
+      amharicName: string | null;
+      tagline: string | null;
+      amharicTagline: string | null;
+      description: string;
+      amharicDescription: string | null;
+      items: PackageCatalogItem[];
+      originalPrice: number;
+      packagePrice: number;
+      livestockOptions: PreMadePackage['livestockOptions'] | null;
+      badge: string;
+      image: string;
+      featured: boolean;
+      totalSlots: number;
+      availableSlots: number;
+    }>
+  ): Promise<PreMadePackage | null> {
+    try {
+      const db = prisma as any;
+      const existing = await db.package.findFirst({
+        where: { id: { equals: id, mode: 'insensitive' } }
+      });
+      if (!existing) return null;
+
+      const items = data.items !== undefined ? data.items : (existing.items as PackageCatalogItem[]);
+      const originalPrice = data.originalPrice !== undefined ? Number(data.originalPrice) : Number(existing.originalPrice);
+      const packagePrice = data.packagePrice !== undefined ? Number(data.packagePrice) : Number(existing.packagePrice);
+      const savings = Math.max(0, originalPrice - packagePrice);
+      const categoryCount = items && items.length > 0
+        ? new Set(items.map(i => i.category)).size
+        : existing.categoryCount || 1;
+      const availableSlots = data.availableSlots !== undefined
+        ? Math.max(0, Number(data.availableSlots))
+        : Number(existing.availableSlots ?? 10);
+      const totalSlots = data.totalSlots !== undefined
+        ? Math.max(availableSlots, Number(data.totalSlots))
+        : Math.max(availableSlots, Number(existing.totalSlots ?? 10));
+      const isOutOfStock = availableSlots <= 0;
+
+      const updated = await db.package.update({
+        where: { id: existing.id },
+        data: {
+          ...(data.name !== undefined && { name: data.name.trim() }),
+          ...(data.amharicName !== undefined && { amharicName: data.amharicName ? data.amharicName.trim() : null }),
+          ...(data.tagline !== undefined && { tagline: data.tagline ? data.tagline.trim() : null }),
+          ...(data.amharicTagline !== undefined && { amharicTagline: data.amharicTagline ? data.amharicTagline.trim() : null }),
+          ...(data.description !== undefined && { description: data.description.trim() }),
+          ...(data.amharicDescription !== undefined && { amharicDescription: data.amharicDescription ? data.amharicDescription.trim() : null }),
+          ...(data.items !== undefined && { items: items as any, categoryCount }),
+          originalPrice,
+          packagePrice,
+          savings,
+          ...(data.livestockOptions !== undefined && {
+            livestockOptions: data.livestockOptions && data.livestockOptions.length > 0 ? (data.livestockOptions as any) : null
+          }),
+          ...(data.badge !== undefined && { badge: data.badge ? data.badge.trim() : 'Special Package' }),
+          ...(data.image !== undefined && { image: data.image.trim() }),
+          ...(data.featured !== undefined && { featured: Boolean(data.featured) }),
+          totalSlots,
+          availableSlots,
+          isOutOfStock
+        }
+      });
+
+      return this.formatPackageRow(updated);
+    } catch (e) {
+      console.error('Error updating package:', e);
+      return null;
+    }
   }
 
   public static async updatePackageSlots(
@@ -561,24 +618,7 @@ export class PostgresDB {
         }
       });
 
-      return {
-        id: updated.id,
-        name: updated.name,
-        amharicName: updated.amharicName || undefined,
-        tagline: updated.tagline || '',
-        description: updated.description,
-        categoryCount: updated.categoryCount,
-        items: (updated.items as unknown) as PackageCatalogItem[],
-        originalPrice: updated.originalPrice,
-        packagePrice: updated.packagePrice,
-        savings: updated.savings,
-        badge: updated.badge,
-        image: updated.image,
-        featured: updated.featured,
-        totalSlots: updated.totalSlots,
-        availableSlots: updated.availableSlots,
-        isOutOfStock: updated.isOutOfStock
-      };
+      return this.formatPackageRow(updated);
     } catch (e) {
       console.error('Error updating package slots:', e);
       return null;

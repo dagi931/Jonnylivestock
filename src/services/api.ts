@@ -378,10 +378,13 @@ class ApiService {
     name: string;
     amharicName?: string;
     tagline?: string;
+    amharicTagline?: string;
     description: string;
+    amharicDescription?: string;
     items: PackageCatalogItem[];
     originalPrice: number;
     packagePrice: number;
+    livestockOptions?: PreMadePackage['livestockOptions'];
     badge?: string;
     image: string;
     featured?: boolean;
@@ -397,6 +400,39 @@ class ApiService {
       return await res.json();
     } catch (error: any) {
       return { success: false, error: error.message || 'Failed to create package' };
+    }
+  }
+
+  async updatePackage(
+    id: string,
+    data: Partial<{
+      name: string;
+      amharicName?: string;
+      tagline?: string;
+      amharicTagline?: string;
+      description: string;
+      amharicDescription?: string;
+      items: PackageCatalogItem[];
+      originalPrice: number;
+      packagePrice: number;
+      livestockOptions?: PreMadePackage['livestockOptions'] | null;
+      badge?: string;
+      image: string;
+      featured?: boolean;
+      totalSlots?: number;
+      availableSlots?: number;
+    }>,
+    token?: string
+  ): Promise<{ success: boolean; message?: string; data?: PreMadePackage; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE}/packages/${id}`, {
+        method: 'PUT',
+        headers: this.getHeaders(token),
+        body: JSON.stringify(data)
+      });
+      return await res.json();
+    } catch (error: any) {
+      return { success: false, error: error.message || 'Failed to update package' };
     }
   }
 

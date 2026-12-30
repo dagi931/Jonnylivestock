@@ -49,6 +49,19 @@ router.get('/premade', async (_req: Request, res: Response): Promise<void> => {
   }
 });
 
+const isValidPackageImageUrl = (url: unknown): boolean => {
+  if (typeof url !== 'string' || !url.trim()) return false;
+  const trimmed = url.trim();
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') return true;
+    if (parsed.protocol === 'http:' && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')) return true;
+    return false;
+  } catch {
+    return (trimmed.startsWith('/') || trimmed.startsWith('./')) && /\.(jpe?g|png|webp|avif|gif|svg)$/i.test(trimmed.split('?')[0]);
+  }
+};
+
 // ==================== ADMIN: CREATE PACKAGE ====================
 router.post('/', authenticateToken, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -56,10 +69,13 @@ router.post('/', authenticateToken, requireAdmin, async (req: AuthRequest, res: 
       name,
       amharicName,
       tagline,
+      amharicTagline,
       description,
+      amharicDescription,
       items,
       originalPrice,
       packagePrice,
+      livestockOptions,
       badge,
       image,
       featured,
@@ -75,21 +91,7 @@ router.post('/', authenticateToken, requireAdmin, async (req: AuthRequest, res: 
       return;
     }
 
-    // Validate image URL: reject insecure non-localhost HTTP or malformed URLs
-    const isValidImageUrl = (url: any): boolean => {
-      if (typeof url !== 'string' || !url.trim()) return false;
-      const trimmed = url.trim();
-      try {
-        const parsed = new URL(trimmed);
-        if (parsed.protocol === 'https:') return true;
-        if (parsed.protocol === 'http:' && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')) return true;
-        return false;
-      } catch {
-        return (trimmed.startsWith('/') || trimmed.startsWith('./')) && /\.(jpe?g|png|webp|avif|gif|svg)$/i.test(trimmed.split('?')[0]);
-      }
-    };
-
-    if (!isValidImageUrl(image)) {
+    if (!isValidPackageImageUrl(image)) {
       res.status(400).json({
         success: false,
         error: 'Invalid package image URL. Insecure HTTP URLs (like http://...) are rejected; images must use HTTPS or valid local upload paths.'
@@ -101,10 +103,13 @@ router.post('/', authenticateToken, requireAdmin, async (req: AuthRequest, res: 
       name,
       amharicName,
       tagline,
+      amharicTagline,
       description,
+      amharicDescription,
       items: Array.isArray(items) ? items : [],
       originalPrice: Number(originalPrice),
       packagePrice: Number(packagePrice),
+      livestockOptions: Array.isArray(livestockOptions) ? livestockOptions : undefined,
       badge: badge || 'Special Package',
       image,
       featured: Boolean(featured),
@@ -120,6 +125,71 @@ router.post('/', authenticateToken, requireAdmin, async (req: AuthRequest, res: 
   } catch (error: any) {
     console.error('Error creating package:', error);
     res.status(500).json({ success: false, error: 'Failed to create celebration package' });
+  }
+});
+
+// ==================== ADMIN: UPDATE PACKAGE DETAILS & PRICING ====================
+router.put('/:id', authenticateToken, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const {
+      name,
+      amharicName,
+      tagline,
+      amharicTagline,
+      description,
+      amharicDescription,
+      items,
+      originalPrice,
+      packagePrice,
+      livestockOptions,
+      badge,
+      image,
+      featured,
+      totalSlots,
+      availableSlots
+    } = req.body;
+
+    if (image !== undefined && !isValidPackageImageUrl(image)) {
+      res.status(400).json({
+        success: false,
+        error: 'Invalid package image URL. Insecure HTTP URLs are rejected; use HTTPS or valid local upload paths.'
+      });
+      return;
+    }
+
+    const updated = await PostgresDB.updatePackage(req.params.id, {
+      ...(name !== undefined && { name }),
+      ...(amharicName !== undefined && { amharicName }),
+      ...(tagline !== undefined && { tagline }),
+      ...(amharicTagline !== undefined && { amharicTagline }),
+      ...(description !== undefined && { description }),
+      ...(amharicDescription !== undefined && { amharicDescription }),
+      ...(Array.isArray(items) && { items }),
+      ...(originalPrice !== undefined && { originalPrice: Number(originalPrice) }),
+      ...(packagePrice !== undefined && { packagePrice: Number(packagePrice) }),
+      ...(livestockOptions !== undefined && {
+        livestockOptions: Array.isArray(livestockOptions) ? livestockOptions : null
+      }),
+      ...(badge !== undefined && { badge }),
+      ...(image !== undefined && { image }),
+      ...(featured !== undefined && { featured: Boolean(featured) }),
+      ...(totalSlots !== undefined && { totalSlots: Number(totalSlots) }),
+      ...(availableSlots !== undefined && { availableSlots: Number(availableSlots) })
+    });
+
+    if (!updated) {
+      res.status(404).json({ success: false, error: 'Package not found' });
+      return;
+    }
+
+    res.json({
+      success: true,
+      message: 'Celebration package updated successfully!',
+      data: updated
+    });
+  } catch (error: any) {
+    console.error('Error updating package:', error);
+    res.status(500).json({ success: false, error: sanitizeErrorMessage(error, 'Failed to update celebration package') });
   }
 });
 

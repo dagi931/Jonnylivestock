@@ -75,7 +75,8 @@ export const CustomPackageBuilderTab: React.FC<CustomPackageBuilderTabProps> = (
     { id: 'meat_livestock', name: 'Livestock & Prime Meat', amharicName: 'የቀንድ ከብትና ልዩ ሥጋ', icon: Beef, color: 'text-amber-500' },
     { id: 'wine', name: 'Wines, Whiskies & Tej', amharicName: 'ወይኖች፣ ዊስኪና ማር ጠጅ', icon: Wine, color: 'text-amber-500' },
     { id: 'eggs', name: 'Fresh Organic Eggs', amharicName: 'ትኩስ የጓሮ እንቁላል', icon: Egg, color: 'text-amber-500' },
-    { id: 'flowers', name: 'Celebration Flowers', amharicName: 'የበዓል አበቦች', icon: Flower2, color: 'text-amber-500' }
+    { id: 'flowers', name: 'Celebration Flowers', amharicName: 'የበዓል አበቦች', icon: Flower2, color: 'text-amber-500' },
+    { id: 'gifts', name: 'Chocolates & Gifts', amharicName: 'ቸኮሌትና የስጦታ ካርድ', icon: Gift, color: 'text-amber-500' }
   ];
 
   return (

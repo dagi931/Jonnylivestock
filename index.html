@@ -85,9 +85,7 @@
         if (p === '/' || p === '') {
           href = isMobile ? '/hero-livestock-sm.webp' : '/hero-livestock.webp';
         } else if (p.startsWith('/packages')) {
-          href = isMobile
-            ? 'https://images.unsplash.com/photo-1484557052118-f32bd25b45b5?auto=format&fit=crop&fm=webp&q=50&w=360&h=156'
-            : 'https://images.unsplash.com/photo-1484557052118-f32bd25b45b5?auto=format&fit=crop&fm=webp&q=50&w=480&h=208';
+          href = '/package-rooster.jpg';
         } else if (p.startsWith('/about')) {
           href = isMobile ? '/about-farm-sm.webp' : '/about-farm-md.webp';
         }
@@ -96,7 +94,7 @@
           var link = document.createElement('link');
           link.rel = 'preload';
           link.as = 'image';
-          link.type = 'image/webp';
+          link.type = href.endsWith('.jpg') ? 'image/jpeg' : 'image/webp';
           link.fetchPriority = 'high';
           link.href = href;
           document.head.appendChild(link);

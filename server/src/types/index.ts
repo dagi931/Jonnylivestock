@@ -34,7 +34,7 @@ export type OrderStatus =
   | 'rejected';
 
 // ==================== PACKAGES ====================
-export type PackageCategory = 'meat_livestock' | 'wine' | 'eggs' | 'flowers';
+export type PackageCategory = 'meat_livestock' | 'wine' | 'eggs' | 'flowers' | 'gifts';
 
 export interface PackageCatalogItem {
   id: string;
@@ -50,6 +50,15 @@ export interface PackageCatalogItem {
   popular?: boolean;
 }
 
+export interface PackageLivestockOption {
+  key: 'sheep' | 'goat';
+  label: string;
+  amharicLabel?: string;
+  elementPrice: number;
+  originalPrice: number;
+  packagePrice: number;
+}
+
 export interface PreMadePackage {
   id: string;
   name: string;
@@ -63,6 +72,7 @@ export interface PreMadePackage {
   originalPrice: number;
   packagePrice: number;
   savings: number;
+  livestockOptions?: PackageLivestockOption[];
   badge?: string;
   image: string;
   featured?: boolean;
