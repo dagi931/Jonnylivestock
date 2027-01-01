@@ -22,7 +22,6 @@ import {
 interface PackageEditorModalProps {
   isOpen: boolean;
   editingPackage: PreMadePackage | null;
-  catalogItems: PackageCatalogItem[];
   isDark: boolean;
   isAmharic: boolean;
   adminToken?: string;
@@ -34,10 +33,39 @@ interface PackageEditorModalProps {
 const DEFAULT_FALLBACK_ITEM_IMAGE =
   'https://images.unsplash.com/photo-1548550023-2bdb3c5beed7?auto=format&fit=crop&w=400&q=80';
 
+function inferItemCategory(itemName: string): PackageCategory {
+  const lower = itemName.toLowerCase();
+  if (/sheep|goat|ox|cow|cattle|rooster|hen|chicken|meat|beef|lamb|mutton|በግ|ፍየል|በሬ|ዶሮ|ስጋ|ሥጋ/.test(lower)) {
+    return 'meat_livestock';
+  }
+  if (/wine|whisky|whiskey|tej|drink|beverage|ወይን|ጠጅ|ዊስኪ/.test(lower)) {
+    return 'wine';
+  }
+  if (/egg|እንቁላል/.test(lower)) {
+    return 'eggs';
+  }
+  if (/flower|rose|bouquet|አበባ/.test(lower)) {
+    return 'flowers';
+  }
+  return 'gifts';
+}
+
+function computeDiscountPercent(original: number, current: number): string {
+  if (original > 0 && current >= 0 && current < original) {
+    const pct = Math.round(((original - current) / original) * 1000) / 10;
+    return String(pct);
+  }
+  return '0';
+}
+
+function applyDiscountPercent(original: number, percentVal: number): number {
+  const clamped = Math.min(100, Math.max(0, Number.isFinite(percentVal) ? percentVal : 0));
+  return Math.max(0, Math.round(original * (1 - clamped / 100)));
+}
+
 export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
   isOpen,
   editingPackage,
-  catalogItems,
   isDark,
   isAmharic,
   adminToken,
@@ -63,6 +91,7 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
   // Single pricing state
   const [originalPrice, setOriginalPrice] = useState<number>(6500);
   const [packagePrice, setPackagePrice] = useState<number>(6000);
+  const [discountPercent, setDiscountPercent] = useState<string>('0');
 
   // Dual Sheep / Goat option pricing state
   const [hasDualLivestock, setHasDualLivestock] = useState<boolean>(false);
@@ -71,12 +100,14 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
   const [sheepElementPrice, setSheepElementPrice] = useState<number>(27000);
   const [sheepOriginalPrice, setSheepOriginalPrice] = useState<number>(28000);
   const [sheepPackagePrice, setSheepPackagePrice] = useState<number>(26500);
+  const [sheepDiscountPercent, setSheepDiscountPercent] = useState<string>('0');
 
   const [goatLabel, setGoatLabel] = useState('Goat (26–32 kg)');
   const [goatAmharicLabel, setGoatAmharicLabel] = useState('ፍየል (26-32 ኪ.ግ)');
   const [goatElementPrice, setGoatElementPrice] = useState<number>(32500);
   const [goatOriginalPrice, setGoatOriginalPrice] = useState<number>(33500);
   const [goatPackagePrice, setGoatPackagePrice] = useState<number>(32000);
+  const [goatDiscountPercent, setGoatDiscountPercent] = useState<string>('0');
 
   // Image upload state
   const [imageUploadMode, setImageUploadMode] = useState<'upload' | 'url'>('upload');
@@ -87,8 +118,7 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
   // Custom element add state
   const [customItemName, setCustomItemName] = useState('');
   const [customItemAmharicName, setCustomItemAmharicName] = useState('');
-  const [customItemUnit, setCustomItemUnit] = useState('1 Unit');
-  const [customItemCategory, setCustomItemCategory] = useState<PackageCategory>('meat_livestock');
+  const [customItemUnit, setCustomItemUnit] = useState('');
   const [customItemPrice, setCustomItemPrice] = useState<number>(1500);
 
   const [isSaving, setIsSaving] = useState(false);
@@ -118,8 +148,11 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
           ? editingPackage.items.map(item => ({ ...item }))
           : []
       );
-      setOriginalPrice(Number(editingPackage.originalPrice) || 0);
-      setPackagePrice(Number(editingPackage.packagePrice) || 0);
+      const orig = Number(editingPackage.originalPrice) || 0;
+      const curr = Number(editingPackage.packagePrice) || 0;
+      setOriginalPrice(orig);
+      setPackagePrice(curr);
+      setDiscountPercent(computeDiscountPercent(orig, curr));
 
       const opts = Array.isArray(editingPackage.livestockOptions)
         ? editingPackage.livestockOptions
@@ -131,16 +164,24 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
         setSheepLabel(sheepOpt.label || 'Sheep (26–32 kg)');
         setSheepAmharicLabel(sheepOpt.amharicLabel || 'በግ (26-32 ኪ.ግ)');
         setSheepElementPrice(Number(sheepOpt.elementPrice) || 0);
-        setSheepOriginalPrice(Number(sheepOpt.originalPrice) || 0);
-        setSheepPackagePrice(Number(sheepOpt.packagePrice) || 0);
+        const sOrig = Number(sheepOpt.originalPrice) || 0;
+        const sCurr = Number(sheepOpt.packagePrice) || 0;
+        setSheepOriginalPrice(sOrig);
+        setSheepPackagePrice(sCurr);
+        setSheepDiscountPercent(computeDiscountPercent(sOrig, sCurr));
 
         setGoatLabel(goatOpt.label || 'Goat (26–32 kg)');
         setGoatAmharicLabel(goatOpt.amharicLabel || 'ፍየል (26-32 ኪ.ግ)');
         setGoatElementPrice(Number(goatOpt.elementPrice) || 0);
-        setGoatOriginalPrice(Number(goatOpt.originalPrice) || 0);
-        setGoatPackagePrice(Number(goatOpt.packagePrice) || 0);
+        const gOrig = Number(goatOpt.originalPrice) || 0;
+        const gCurr = Number(goatOpt.packagePrice) || 0;
+        setGoatOriginalPrice(gOrig);
+        setGoatPackagePrice(gCurr);
+        setGoatDiscountPercent(computeDiscountPercent(gOrig, gCurr));
       } else {
         setHasDualLivestock(false);
+        setSheepDiscountPercent(computeDiscountPercent(28000, 26500));
+        setGoatDiscountPercent(computeDiscountPercent(33500, 32000));
       }
       setImageUploadMode(
         editingPackage.image && editingPackage.image.startsWith('http') ? 'url' : 'upload'
@@ -158,19 +199,22 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
       setAvailableSlots(10);
       setTotalSlots(10);
       setItems([]);
-      setOriginalPrice(18000);
-      setPackagePrice(16000);
+      setOriginalPrice(0);
+      setPackagePrice(0);
+      setDiscountPercent('0');
       setHasDualLivestock(false);
       setSheepLabel('Sheep (26–32 kg)');
       setSheepAmharicLabel('በግ (26-32 ኪ.ግ)');
       setSheepElementPrice(27000);
       setSheepOriginalPrice(28000);
       setSheepPackagePrice(26500);
+      setSheepDiscountPercent(computeDiscountPercent(28000, 26500));
       setGoatLabel('Goat (26–32 kg)');
       setGoatAmharicLabel('ፍየል (26-32 ኪ.ግ)');
       setGoatElementPrice(32500);
       setGoatOriginalPrice(33500);
       setGoatPackagePrice(32000);
+      setGoatDiscountPercent(computeDiscountPercent(33500, 32000));
       setImageUploadMode('upload');
     }
   }, [isOpen, editingPackage]);
@@ -197,37 +241,37 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
     setItems(prev => prev.filter((_, i) => i !== idx));
   };
 
-  const handleAddFromCatalog = (catalogItem: PackageCatalogItem) => {
-    setItems(prev => [
-      ...prev,
-      {
-        ...catalogItem,
-        id: prev.some(p => p.id === catalogItem.id)
-          ? `${catalogItem.id}-${Date.now().toString().slice(-3)}`
-          : catalogItem.id
-      }
-    ]);
-  };
-
   const handleAddCustomElement = () => {
     if (!customItemName.trim()) {
       showAlert('error', isAmharic ? 'የዕቃው ስም ያስፈልጋል' : 'Element name is required');
       return;
     }
+    const trimmedName = customItemName.trim();
+    const itemPrice = Math.max(0, Number(customItemPrice) || 0);
     const newItem: PackageCatalogItem = {
       id: `custom-${Date.now().toString().slice(-5)}`,
-      name: customItemName.trim(),
+      name: trimmedName,
       amharicName: customItemAmharicName.trim() || undefined,
-      category: customItemCategory,
+      category: inferItemCategory(trimmedName),
       description: 'Celebration package element',
-      price: Math.max(0, Number(customItemPrice) || 0),
-      unit: customItemUnit.trim() || '1 Unit',
+      price: itemPrice,
+      unit: customItemUnit.trim() || undefined,
       image: DEFAULT_FALLBACK_ITEM_IMAGE
     };
-    setItems(prev => [...prev, newItem]);
+    const nextItems = [...items, newItem];
+    setItems(nextItems);
+
+    // If creating a new package and previous price hasn't been customized yet, keep it synced to elements sum
+    if (!isEditMode && !hasDualLivestock) {
+      const nextSum = nextItems.reduce((sum, it) => sum + (Number(it.price) || 0), 0);
+      setOriginalPrice(nextSum);
+      const pct = Number(discountPercent) || 0;
+      setPackagePrice(pct > 0 ? applyDiscountPercent(nextSum, pct) : nextSum);
+    }
+
     setCustomItemName('');
     setCustomItemAmharicName('');
-    setCustomItemUnit('1 Unit');
+    setCustomItemUnit('');
     setCustomItemPrice(1500);
   };
 
@@ -498,14 +542,14 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h4 className="text-xs font-bold uppercase tracking-wider text-amber-500">
-                    {isAmharic ? `የጥቅሉ ዕቃዎች እና የእያንዳንዱ ዋጋ (${items.length})` : `Package Elements & Individual Prices (${items.length})`}
+                    {isAmharic ? `የጥቅሉ ዕቃዎች እና የእያንዳንዱ ዋጋ (${items.length})` : `Package Items & Individual Prices (${items.length})`}
                   </h4>
                   <p className="text-[10.5px] opacity-70">
-                    {isAmharic ? 'የእያንዳንዱን ዕቃ ስም፣ መጠን እና ዋጋ በቀጥታ ይወስኑ' : 'Edit name, unit, category, and exact price (ETB) for every element in this package'}
+                    {isAmharic ? 'ዕቃዎችን ከዋጋቸው ጋር ያክሉ ወይም ያስተካክሉ' : 'Add items with their exact price (ETB) and customize any displayed item details'}
                   </p>
                 </div>
                 <div className="px-3 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-500 text-xs font-mono font-bold">
-                  {isAmharic ? 'የዕቃዎች ድምር: ' : 'Elements Sum: '}{formatPrice(elementsTotal)}
+                  {isAmharic ? 'የዕቃዎች ድምር: ' : 'Items Sum: '}{formatPrice(elementsTotal)}
                 </div>
               </div>
 
@@ -538,7 +582,7 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
                         />
                       </div>
                       <div className="col-span-6 sm:col-span-2">
-                        <label className="block text-[9px] uppercase opacity-60 font-bold mb-0.5">Unit</label>
+                        <label className="block text-[9px] uppercase opacity-60 font-bold mb-0.5">Unit / Qty</label>
                         <input
                           type="text"
                           value={item.unit || ''}
@@ -561,7 +605,7 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
                           type="button"
                           onClick={() => handleRemoveItem(idx)}
                           className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/15 cursor-pointer"
-                          title="Remove element"
+                          title="Remove item"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -571,81 +615,58 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
                 </div>
               )}
 
-              {/* Quick Add Custom Element */}
-              <div className="grid grid-cols-12 gap-1.5 items-center pt-1">
-                <input
-                  type="text"
-                  placeholder={isAmharic ? 'አዲስ ዕቃ (EN)' : 'New element name (EN)'}
-                  value={customItemName}
-                  onChange={e => setCustomItemName(e.target.value)}
-                  className="col-span-12 sm:col-span-4 px-2.5 py-1.5 rounded-xl text-xs border bg-transparent"
-                />
-                <input
-                  type="text"
-                  placeholder={isAmharic ? 'ስም (AM)' : 'Amharic name'}
-                  value={customItemAmharicName}
-                  onChange={e => setCustomItemAmharicName(e.target.value)}
-                  className="col-span-6 sm:col-span-3 px-2.5 py-1.5 rounded-xl text-xs border bg-transparent"
-                />
-                <select
-                  value={customItemCategory}
-                  onChange={e => setCustomItemCategory(e.target.value as PackageCategory)}
-                  className="col-span-6 sm:col-span-2 px-2 py-1.5 rounded-xl text-xs border bg-transparent"
-                >
-                  <option value="meat_livestock" className="text-black">Livestock/Meat</option>
-                  <option value="wine" className="text-black">Wine/Beverage</option>
-                  <option value="eggs" className="text-black">Eggs</option>
-                  <option value="flowers" className="text-black">Flowers</option>
-                  <option value="gifts" className="text-black">Chocolate/Gift</option>
-                </select>
-                <input
-                  type="number"
-                  min={0}
-                  placeholder="Price"
-                  value={customItemPrice}
-                  onChange={e => setCustomItemPrice(Number(e.target.value) || 0)}
-                  className="col-span-7 sm:col-span-2 px-2.5 py-1.5 rounded-xl text-xs border bg-transparent font-mono"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddCustomElement}
-                  className="col-span-5 sm:col-span-1 py-1.5 px-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-500 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
+              {/* Add Item with Price (No pre-available items or categories) */}
+              <div className={`p-3 rounded-2xl border space-y-2 ${isDark ? 'bg-[#1B1208]/70 border-[#4A2C16]' : 'bg-[#FAF7F0]/70 border-[#E4D4BC]'}`}>
+                <div className="text-[10.5px] font-bold uppercase tracking-wider opacity-75">
+                  {isAmharic ? 'አዲስ ዕቃ ከዋጋ ጋር ያክሉ' : 'Add Item to Package'}
+                </div>
+                <div className="grid grid-cols-12 gap-2 items-center">
+                  <input
+                    type="text"
+                    placeholder={isAmharic ? 'የዕቃው ስም (EN) *' : 'Item name (English) *'}
+                    value={customItemName}
+                    onChange={e => setCustomItemName(e.target.value)}
+                    className="col-span-12 sm:col-span-4 px-2.5 py-1.5 rounded-xl text-xs border bg-transparent"
+                  />
+                  <input
+                    type="text"
+                    placeholder={isAmharic ? 'ስም (AM)' : 'Amharic name (optional)'}
+                    value={customItemAmharicName}
+                    onChange={e => setCustomItemAmharicName(e.target.value)}
+                    className="col-span-6 sm:col-span-3 px-2.5 py-1.5 rounded-xl text-xs border bg-transparent"
+                  />
+                  <input
+                    type="text"
+                    placeholder={isAmharic ? 'መለኪያ (ለምሳሌ 1 ፍሬ)' : 'Unit (e.g. 1 Head)'}
+                    value={customItemUnit}
+                    onChange={e => setCustomItemUnit(e.target.value)}
+                    className="col-span-6 sm:col-span-2 px-2.5 py-1.5 rounded-xl text-xs border bg-transparent"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="Price (ETB)"
+                    value={customItemPrice}
+                    onChange={e => setCustomItemPrice(Number(e.target.value) || 0)}
+                    className="col-span-7 sm:col-span-2 px-2.5 py-1.5 rounded-xl text-xs border border-amber-500/40 bg-transparent font-mono font-bold"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomElement}
+                    className="col-span-5 sm:col-span-1 py-1.5 px-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-black text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                    title={isAmharic ? 'ዕቃውን አክል' : 'Add Item'}
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-
-              {/* Quick Pick from Catalog */}
-              {catalogItems.length > 0 && (
-                <details className="pt-1">
-                  <summary className="text-[11px] font-semibold text-amber-500 cursor-pointer select-none">
-                    {isAmharic ? '+ ከካታሎግ ዕቃዎች ይምረጡ' : '+ Quick-add from Catalog Items'}
-                  </summary>
-                  <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-36 overflow-y-auto p-1.5 border rounded-2xl border-black/10 dark:border-white/10">
-                    {catalogItems.map(cat => (
-                      <button
-                        type="button"
-                        key={cat.id}
-                        onClick={() => handleAddFromCatalog(cat)}
-                        className="p-1.5 rounded-xl border border-black/10 dark:border-white/10 hover:border-amber-500/50 text-left flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Plus className="w-3 h-3 text-amber-500 shrink-0" />
-                        <div className="min-w-0">
-                          <div className="text-[10px] font-bold truncate">{cat.name}</div>
-                          <div className="text-[9px] font-mono opacity-70">{formatPrice(cat.price)}</div>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </details>
-              )}
             </div>
 
-            {/* 5. Festival Discount Pricing (Previous Price vs Current Price) */}
+            {/* 5. Festival Discount Pricing (Previous Price, Discount %, Current Price) */}
             <div className="space-y-3 pt-3 border-t border-black/10 dark:border-white/10">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-amber-500">
-                  {isAmharic ? 'የበዓል ዋጋ እና ቅናሽ (የቀድሞ vs የአሁን ዋጋ)' : 'Festival Discount Pricing (Previous Price vs Current Price)'}
+                  {isAmharic ? 'የበዓል ዋጋ እና የመቶኛ ቅናሽ (Discount %)' : 'Festival Pricing & Percent Discount'}
                 </h4>
                 <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
                   <input
@@ -660,52 +681,98 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
 
               {!hasDualLivestock ? (
                 <div className={`p-3.5 rounded-2xl border space-y-3 ${isDark ? 'bg-[#1B1208] border-[#4A2C16]' : 'bg-[#FAF7F0] border-[#E4D4BC]'}`}>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <label className="text-[11px] font-bold uppercase opacity-80">
-                          {isAmharic ? 'የቀድሞ ዋጋ (Previous Price) *' : 'Previous Price (Regular) *'}
+                          {isAmharic ? 'የቀድሞ ዋጋ *' : 'Previous Price *'}
                         </label>
                         <button
                           type="button"
-                          onClick={() => setOriginalPrice(elementsTotal)}
+                          onClick={() => {
+                            setOriginalPrice(elementsTotal);
+                            const pct = Number(discountPercent) || 0;
+                            if (pct > 0) {
+                              setPackagePrice(applyDiscountPercent(elementsTotal, pct));
+                            } else {
+                              setPackagePrice(elementsTotal);
+                            }
+                          }}
                           className="text-[10px] font-bold text-amber-500 hover:underline flex items-center gap-1 cursor-pointer"
                         >
                           <Calculator className="w-3 h-3" />
-                          <span>{isAmharic ? 'የዕቃዎችን ድምር ተጠቀም' : 'Use Elements Sum'}</span>
+                          <span>{isAmharic ? 'ድምሩን ተጠቀም' : 'Use Sum'}</span>
                         </button>
                       </div>
                       <input
                         type="number"
                         required
-                        min={1}
+                        min={0}
                         value={originalPrice}
-                        onChange={e => setOriginalPrice(Number(e.target.value))}
+                        onChange={e => {
+                          const nextOrig = Math.max(0, Number(e.target.value) || 0);
+                          setOriginalPrice(nextOrig);
+                          const pct = Number(discountPercent) || 0;
+                          if (pct > 0) {
+                            setPackagePrice(applyDiscountPercent(nextOrig, pct));
+                          }
+                        }}
                         className="w-full px-3 py-2 rounded-xl text-xs border bg-transparent font-mono font-bold"
                       />
                     </div>
                     <div>
+                      <label className="block text-[11px] font-bold uppercase mb-1 text-emerald-400">
+                        {isAmharic ? 'የቅናሽ መቶኛ (%)' : 'Discount % (Optional)'}
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step="any"
+                          placeholder="0"
+                          value={discountPercent}
+                          onChange={e => {
+                            const raw = e.target.value;
+                            setDiscountPercent(raw);
+                            const pct = raw === '' ? 0 : Math.min(100, Math.max(0, Number(raw) || 0));
+                            setPackagePrice(applyDiscountPercent(originalPrice, pct));
+                          }}
+                          className="w-full px-3 py-2 pr-7 rounded-xl text-xs border border-emerald-500/40 bg-transparent font-mono font-bold"
+                        />
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold opacity-60">%</span>
+                      </div>
+                    </div>
+                    <div>
                       <label className="block text-[11px] font-bold uppercase mb-1 opacity-80 text-amber-500">
-                        {isAmharic ? 'የበዓሉ የአሁን ዋጋ (Current Price) *' : 'Current Festival Price *'}
+                        {isAmharic ? 'የበዓሉ የአሁን ዋጋ *' : 'Current Price *'}
                       </label>
                       <input
                         type="number"
                         required
                         min={1}
                         value={packagePrice}
-                        onChange={e => setPackagePrice(Number(e.target.value))}
+                        onChange={e => {
+                          const nextCurr = Math.max(0, Number(e.target.value) || 0);
+                          setPackagePrice(nextCurr);
+                          setDiscountPercent(computeDiscountPercent(originalPrice, nextCurr));
+                        }}
                         className="w-full px-3 py-2 rounded-xl text-xs border border-amber-500/50 bg-transparent font-mono font-bold"
                       />
                     </div>
                   </div>
-                  {originalPrice > packagePrice && (
-                    <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs flex items-center justify-between">
-                      <span>{isAmharic ? 'የበዓል ቅናሽ:' : 'Festival Discount:'}</span>
-                      <span className="font-mono font-bold">
-                        Save {formatPrice(originalPrice - packagePrice)} ({Math.round(((originalPrice - packagePrice) / originalPrice) * 100)}% OFF) · 50% Deposit: {formatPrice(Math.round(packagePrice * 0.5))}
-                      </span>
-                    </div>
-                  )}
+                  <div className={`p-2 rounded-xl border text-xs flex items-center justify-between ${
+                    originalPrice > packagePrice
+                      ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                      : 'bg-black/5 dark:bg-white/5 border-black/10 dark:border-white/10 opacity-80'
+                  }`}>
+                    <span>{originalPrice > packagePrice ? (isAmharic ? 'የበዓል ቅናሽ:' : 'Festival Discount:') : (isAmharic ? 'መደበኛ ዋጋ:' : 'Price Summary:')}</span>
+                    <span className="font-mono font-bold">
+                      {originalPrice > packagePrice
+                        ? `Save ${formatPrice(originalPrice - packagePrice)} (${computeDiscountPercent(originalPrice, packagePrice)}% OFF) · 50% Deposit: ${formatPrice(Math.round(packagePrice * 0.5))}`
+                        : `0% Discount · 50% Deposit: ${formatPrice(Math.round(packagePrice * 0.5))}`}
+                    </span>
+                  </div>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -717,7 +784,12 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
                       </span>
                       <button
                         type="button"
-                        onClick={() => setSheepOriginalPrice(nonLivestockElementsSum + (Number(sheepElementPrice) || 0))}
+                        onClick={() => {
+                          const nextOrig = nonLivestockElementsSum + (Number(sheepElementPrice) || 0);
+                          setSheepOriginalPrice(nextOrig);
+                          const pct = Number(sheepDiscountPercent) || 0;
+                          setSheepPackagePrice(pct > 0 ? applyDiscountPercent(nextOrig, pct) : nextOrig);
+                        }}
                         className="text-[10px] font-bold text-amber-500 hover:underline flex items-center gap-1 cursor-pointer"
                       >
                         <Calculator className="w-3 h-3" />
@@ -740,7 +812,7 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
                         className="px-2.5 py-1.5 rounded-xl text-xs border bg-transparent"
                       />
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       <div>
                         <label className="block text-[9.5px] font-bold opacity-75 mb-0.5">Sheep Price</label>
                         <input
@@ -755,28 +827,57 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
                         <label className="block text-[9.5px] font-bold opacity-75 mb-0.5">Previous</label>
                         <input
                           type="number"
-                          min={1}
+                          min={0}
                           value={sheepOriginalPrice}
-                          onChange={e => setSheepOriginalPrice(Number(e.target.value))}
+                          onChange={e => {
+                            const nextOrig = Math.max(0, Number(e.target.value) || 0);
+                            setSheepOriginalPrice(nextOrig);
+                            const pct = Number(sheepDiscountPercent) || 0;
+                            if (pct > 0) {
+                              setSheepPackagePrice(applyDiscountPercent(nextOrig, pct));
+                            }
+                          }}
                           className="w-full px-2 py-1.5 rounded-xl text-xs border bg-transparent font-mono"
                         />
                       </div>
                       <div>
-                        <label className="block text-[9.5px] font-bold text-amber-500 mb-0.5">Festival *</label>
+                        <label className="block text-[9.5px] font-bold text-emerald-400 mb-0.5">Disc. %</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step="any"
+                          placeholder="0"
+                          value={sheepDiscountPercent}
+                          onChange={e => {
+                            const raw = e.target.value;
+                            setSheepDiscountPercent(raw);
+                            const pct = raw === '' ? 0 : Math.min(100, Math.max(0, Number(raw) || 0));
+                            setSheepPackagePrice(applyDiscountPercent(sheepOriginalPrice, pct));
+                          }}
+                          className="w-full px-2 py-1.5 rounded-xl text-xs border border-emerald-500/40 bg-transparent font-mono font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[9.5px] font-bold text-amber-500 mb-0.5">Current *</label>
                         <input
                           type="number"
                           min={1}
                           value={sheepPackagePrice}
-                          onChange={e => setSheepPackagePrice(Number(e.target.value))}
+                          onChange={e => {
+                            const nextCurr = Math.max(0, Number(e.target.value) || 0);
+                            setSheepPackagePrice(nextCurr);
+                            setSheepDiscountPercent(computeDiscountPercent(sheepOriginalPrice, nextCurr));
+                          }}
                           className="w-full px-2 py-1.5 rounded-xl text-xs border border-amber-500/50 bg-transparent font-mono font-bold"
                         />
                       </div>
                     </div>
-                    {sheepOriginalPrice > sheepPackagePrice && (
-                      <div className="text-[10.5px] text-emerald-400 font-mono font-bold">
-                        Save {formatPrice(sheepOriginalPrice - sheepPackagePrice)} ({Math.round(((sheepOriginalPrice - sheepPackagePrice) / sheepOriginalPrice) * 100)}% OFF) · 50%: {formatPrice(Math.round(sheepPackagePrice * 0.5))}
-                      </div>
-                    )}
+                    <div className="text-[10.5px] text-emerald-400 font-mono font-bold">
+                      {sheepOriginalPrice > sheepPackagePrice
+                        ? `Save ${formatPrice(sheepOriginalPrice - sheepPackagePrice)} (${computeDiscountPercent(sheepOriginalPrice, sheepPackagePrice)}% OFF) · 50%: ${formatPrice(Math.round(sheepPackagePrice * 0.5))}`
+                        : `0% Discount · 50%: ${formatPrice(Math.round(sheepPackagePrice * 0.5))}`}
+                    </div>
                   </div>
 
                   {/* Goat Option Box */}
@@ -787,7 +888,12 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
                       </span>
                       <button
                         type="button"
-                        onClick={() => setGoatOriginalPrice(nonLivestockElementsSum + (Number(goatElementPrice) || 0))}
+                        onClick={() => {
+                          const nextOrig = nonLivestockElementsSum + (Number(goatElementPrice) || 0);
+                          setGoatOriginalPrice(nextOrig);
+                          const pct = Number(goatDiscountPercent) || 0;
+                          setGoatPackagePrice(pct > 0 ? applyDiscountPercent(nextOrig, pct) : nextOrig);
+                        }}
                         className="text-[10px] font-bold text-amber-500 hover:underline flex items-center gap-1 cursor-pointer"
                       >
                         <Calculator className="w-3 h-3" />
@@ -810,7 +916,7 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
                         className="px-2.5 py-1.5 rounded-xl text-xs border bg-transparent"
                       />
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       <div>
                         <label className="block text-[9.5px] font-bold opacity-75 mb-0.5">Goat Price</label>
                         <input
@@ -825,28 +931,57 @@ export const PackageEditorModal: React.FC<PackageEditorModalProps> = ({
                         <label className="block text-[9.5px] font-bold opacity-75 mb-0.5">Previous</label>
                         <input
                           type="number"
-                          min={1}
+                          min={0}
                           value={goatOriginalPrice}
-                          onChange={e => setGoatOriginalPrice(Number(e.target.value))}
+                          onChange={e => {
+                            const nextOrig = Math.max(0, Number(e.target.value) || 0);
+                            setGoatOriginalPrice(nextOrig);
+                            const pct = Number(goatDiscountPercent) || 0;
+                            if (pct > 0) {
+                              setGoatPackagePrice(applyDiscountPercent(nextOrig, pct));
+                            }
+                          }}
                           className="w-full px-2 py-1.5 rounded-xl text-xs border bg-transparent font-mono"
                         />
                       </div>
                       <div>
-                        <label className="block text-[9.5px] font-bold text-amber-500 mb-0.5">Festival *</label>
+                        <label className="block text-[9.5px] font-bold text-emerald-400 mb-0.5">Disc. %</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step="any"
+                          placeholder="0"
+                          value={goatDiscountPercent}
+                          onChange={e => {
+                            const raw = e.target.value;
+                            setGoatDiscountPercent(raw);
+                            const pct = raw === '' ? 0 : Math.min(100, Math.max(0, Number(raw) || 0));
+                            setGoatPackagePrice(applyDiscountPercent(goatOriginalPrice, pct));
+                          }}
+                          className="w-full px-2 py-1.5 rounded-xl text-xs border border-emerald-500/40 bg-transparent font-mono font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[9.5px] font-bold text-amber-500 mb-0.5">Current *</label>
                         <input
                           type="number"
                           min={1}
                           value={goatPackagePrice}
-                          onChange={e => setGoatPackagePrice(Number(e.target.value))}
+                          onChange={e => {
+                            const nextCurr = Math.max(0, Number(e.target.value) || 0);
+                            setGoatPackagePrice(nextCurr);
+                            setGoatDiscountPercent(computeDiscountPercent(goatOriginalPrice, nextCurr));
+                          }}
                           className="w-full px-2 py-1.5 rounded-xl text-xs border border-amber-500/50 bg-transparent font-mono font-bold"
                         />
                       </div>
                     </div>
-                    {goatOriginalPrice > goatPackagePrice && (
-                      <div className="text-[10.5px] text-emerald-400 font-mono font-bold">
-                        Save {formatPrice(goatOriginalPrice - goatPackagePrice)} ({Math.round(((goatOriginalPrice - goatPackagePrice) / goatOriginalPrice) * 100)}% OFF) · 50%: {formatPrice(Math.round(goatPackagePrice * 0.5))}
-                      </div>
-                    )}
+                    <div className="text-[10.5px] text-emerald-400 font-mono font-bold">
+                      {goatOriginalPrice > goatPackagePrice
+                        ? `Save ${formatPrice(goatOriginalPrice - goatPackagePrice)} (${computeDiscountPercent(goatOriginalPrice, goatPackagePrice)}% OFF) · 50%: ${formatPrice(Math.round(goatPackagePrice * 0.5))}`
+                        : `0% Discount · 50%: ${formatPrice(Math.round(goatPackagePrice * 0.5))}`}
+                    </div>
                   </div>
                 </div>
               )}

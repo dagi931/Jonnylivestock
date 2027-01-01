@@ -62,7 +62,7 @@ import {
   Info
 } from 'lucide-react';
 import { useSearchParams, Link } from 'react-router-dom';
-import { PreMadePackage, PackageCatalogItem } from '../types/package';
+import { PreMadePackage } from '../types/package';
 
 type AdminTab = 'overview' | 'orders' | 'inventory' | 'packages' | 'raw_meat' | 'delivery' | 'demand' | 'messages' | 'settings';
 
@@ -233,7 +233,6 @@ export const Admin: React.FC = () => {
 
   // Celebration Packages State
   const [packagesList, setPackagesList] = useState<PreMadePackage[]>([]);
-  const [catalogItems, setCatalogItems] = useState<PackageCatalogItem[]>([]);
   const [isPackageModalOpen, setIsPackageModalOpen] = useState(false);
   const [editingPackage, setEditingPackage] = useState<PreMadePackage | null>(null);
   const [expandedPkgIds, setExpandedPkgIds] = useState<Record<string, boolean>>({});
@@ -505,7 +504,6 @@ export const Admin: React.FC = () => {
       setUnreadNotifsCount(notifRes.unreadCount || 0);
       if (pkgRes) {
         setPackagesList(pkgRes.preMadePackages || []);
-        setCatalogItems(pkgRes.catalog || []);
       }
       if (fetchedMsgs) {
         setContactMessages(fetchedMsgs);
@@ -3625,7 +3623,6 @@ export const Admin: React.FC = () => {
                             >
                               <span className="flex items-center gap-1.5 font-bold">
                                 <span>{isAmharic ? 'የተካተቱ ዕቃዎች' : 'Included Elements'} ({pkg.items?.length || 0})</span>
-                                <span className="text-[10px] opacity-70 font-normal">• {pkg.categoryCount} {isAmharic ? 'ምድቦች' : 'Cat.'}</span>
                               </span>
                               <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${
                                 isExpanded ? 'rotate-180 text-amber-500' : ''
@@ -6242,7 +6239,6 @@ export const Admin: React.FC = () => {
       <PackageEditorModal
         isOpen={isPackageModalOpen}
         editingPackage={editingPackage}
-        catalogItems={catalogItems}
         isDark={isDark}
         isAmharic={isAmharic}
         adminToken={adminToken || undefined}
